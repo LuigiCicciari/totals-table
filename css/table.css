@@ -91,6 +91,7 @@ button, input, select { font: inherit; color: inherit; }
 .tp-grp.l2 { background: var(--tp-grp-bg2, #fafbfc); font-weight: 500; }
 .tp-grp.l1:hover, .tp-grp.l2:hover { background: #eef1f5; }
 .tp-sn { font-size: 9px; vertical-align: super; margin-left: 1px; }
+.tp-wtd { font-size: 9px; font-weight: normal; opacity: .75; vertical-align: super; margin-left: 3px; }
 .tp-caret { display: inline-block; width: 14px; color: var(--tp-muted); }
 .tp-cnt { color: var(--tp-muted); font-weight: 400; }
 

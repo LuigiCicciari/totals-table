@@ -405,7 +405,9 @@
     const cond = w.equals != null ? 'is "' + w.equals + '"' : w.startsWith != null ? 'starts with "' + w.startsWith + '"' : w.endsWith != null ? 'ends with "' + w.endsWith + '"' : 'contains "' + w.contains + '"';
     const t = r.total;
     const res = t.type === 'ratio' ? t.numerator + ' ÷ ' + t.denominator + (t.multiplier && t.multiplier !== 1 ? ' × ' + t.multiplier : '') : { sum: 'Sum', avg: 'Average', min: 'Minimum', max: 'Maximum', none: 'No total' }[t.type];
-    return 'If the name ' + cond + ': ' + res;
+    const f = r.format;
+    const fmt = !f ? '' : '; shown as ' + [f.kind, f.dec != null ? f.dec + ' decimals' : '', f.units && f.units !== 'none' ? 'units ' + f.units : '', f.neg ? 'negatives ' + f.neg : ''].filter(Boolean).join(', ');
+    return 'If the name ' + cond + ': ' + res + fmt;
   }
 
   function renderRules() {
@@ -418,7 +420,7 @@
       return;
     }
     $('rulesStatus').className = 'note';
-    $('rulesStatus').textContent = r.doc.rules.length + ' rules' + (r.source ? ' from ' + r.source : '') + (r.importedAt ? ', imported ' + new Date(r.importedAt).toLocaleString() : '') + '. First match wins; anything unmatched uses ' + ((r.doc.default && r.doc.default.type) || 'sum') + '. Rule {rest} means the rest of the column name.';
+    $('rulesStatus').textContent = r.doc.rules.length + ' rules' + (r.source ? ' from ' + r.source : '') + (r.importedAt ? ', imported ' + new Date(r.importedAt).toLocaleString() : '') + '. First match wins; anything unmatched uses ' + ((r.doc.default && r.doc.default.type) || 'sum') + '. Rule {rest} means the rest of the column name. A column whose header follows a parameter matches on the header it shows first, so its total and format follow the parameter.';
     $('rulesList').innerHTML = r.doc.rules.map(x => '<li>' + esc(describeRule(x)) + '</li>').join('');
   }
 
@@ -452,11 +454,13 @@
     $('save').disabled = true;
     $('msg').textContent = 'Saving…';
     try {
-      tableau.extensions.settings.set('tp-config', JSON.stringify(cfg));
+      const json = JSON.stringify(cfg);
+      tableau.extensions.settings.set('tp-config', json);
       await tableau.extensions.settings.saveAsync();
       tableau.extensions.ui.closeDialog('saved');
     } catch (e) {
-      $('msg').textContent = 'Could not save: ' + ((e && e.message) || e);
+      const note = R.settingsSizeNote(JSON.stringify(cfg));
+      $('msg').textContent = 'Could not save: ' + ((e && e.message) || e) + (note ? ' ' + note : '');
       $('save').disabled = false;
     }
   }

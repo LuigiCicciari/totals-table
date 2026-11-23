@@ -2,6 +2,17 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.7.2 (2026-11-23)
+
+**Added**
+- Columns whose header follows a parameter now follow the totals rules for the field they show. If "Column 1" shows Profit Ratio, it totals as Profit ÷ Sales; switch it to Discount and it averages. Rules match the header first, then the field name. Totals set for the column in Format still win.
+- Rules can carry an optional number format, for example `"format": { "kind": "percent", "dec": 1 }`, so a parameter-driven column is formatted for the field it shows. Settings made in Format for that column win. Format → Totals rules lists each rule's format.
+- A weighted-average total is marked with a small "wtd" in the header, and screen readers hear "weighted average total".
+- Authors see a warning when a table's settings pass 1 MB, and a failed save says so too. Tableau doesn't publish a size limit for extension settings, and typical tables use a few KB, so this is a safety net.
+
+**Changed**
+- A rule written for a field's name now also applies to a parameter-driven column showing that name. Workbooks that relied on such a column summing will total by the rule instead. Set the column's total in Format to keep a sum.
+
 ## 1.7.1 (2026-11-20)
 
 From a full review of 1.7.0.

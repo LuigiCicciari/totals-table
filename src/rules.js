@@ -55,6 +55,17 @@
     return hits.length === 1 ? hits[0] : null;
   }
 
+  const FORMAT_KEYS = {
+    dec: v => Number.isInteger(v) && v >= 0 && v <= 20,
+    units: v => ['none', 'K', 'M', 'B', 'auto'].includes(v),
+    kind: v => ['number', 'currency', 'percent'].includes(v),
+    neg: v => ['minus', 'parens', 'red', 'redparens'].includes(v)
+  };
+  function badFormat(f) {
+    if (!f || typeof f !== 'object' || Array.isArray(f)) return true;
+    return Object.keys(f).some(k => !FORMAT_KEYS[k] || !FORMAT_KEYS[k](f[k]));
+  }
+
   function validateRules(obj) {
     if (!obj || typeof obj !== 'object' || !Array.isArray(obj.rules)) throw new Error('Rules file must be JSON with a "rules" list.');
     obj.rules.forEach((r, i) => {
@@ -66,6 +77,7 @@
       if (t.type === 'ratio' && (typeof t.numerator !== 'string' || typeof t.denominator !== 'string')) throw new Error('Rule ' + (i + 1) + ' needs the numerator and denominator as text.');
       if (t.multiplier != null && !(Number(t.multiplier) > 0 && isFinite(Number(t.multiplier)))) throw new Error('Rule ' + (i + 1) + ' has a multiplier that is not a positive number.');
       if (['equals', 'startsWith', 'endsWith', 'contains'].some(k => w[k] != null && typeof w[k] !== 'string')) throw new Error('Rule ' + (i + 1) + ' needs its "when" value as text.');
+      if (r.format != null && badFormat(r.format)) throw new Error('Rule ' + (i + 1) + ' has a format that is not understood. Use dec (0 to 20), units (none, K, M, B, auto), kind (number, currency, percent) or neg (minus, parens, red, redparens).');
     });
     const d = obj.default;
     if (d != null && (typeof d !== 'object' || !['sum', 'avg', 'min', 'max', 'none'].includes(d.type))) throw new Error('"default" must have a type of sum, avg, min, max or none.');
@@ -89,6 +101,34 @@
     return null;
   }
 
+  // The rule a column follows. A column whose header shows a parameter's value (col.shown) matches rules on that
+  // value first, then on its field name.
+  function findRule(col, rules) {
+    const names = col.shown && !eq(col.shown, col.name) ? [col.shown, col.name] : [col.name];
+    for (const n of names) {
+      for (let i = 0; i < rules.length; i++) {
+        const rest = matchRule(n, rules[i]);
+        if (rest !== null) return { i, rest, rule: rules[i] };
+      }
+    }
+    return null;
+  }
+
+  // The number format from the rule a column follows, if that rule has one.
+  function ruleFormat(col, rulesDoc) {
+    if (!col.isNum) return null;
+    const hit = findRule(col, (rulesDoc && rulesDoc.rules) || []);
+    return hit && hit.rule.format && !badFormat(hit.rule.format) ? hit.rule.format : null;
+  }
+
+  // Tableau doesn't publish a size limit for extension settings, so very large settings get a warning.
+  const SETTINGS_WARN_BYTES = 1000000;
+  function settingsSizeNote(json) {
+    const bytes = typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(json).length : String(json).length;
+    if (bytes < SETTINGS_WARN_BYTES) return '';
+    return 'This table\'s settings are ' + (bytes / 1e6).toFixed(1) + ' MB, which may be too large for Tableau to save. Delete shared layouts you no longer need.';
+  }
+
   function fill(template, rest) {
     return String(template).replace(/\{rest\}/gi, rest || '').replace(/\s+/g, ' ').trim();
   }
@@ -103,7 +143,8 @@
     const byName = w => {
       const exact = w && nums.find(x => eq(x.key, w));
       if (exact) return { c: exact };
-      const c = findColumn(w, nums);
+      // A part can also be a column whose header currently shows that name through a parameter.
+      const c = findColumn(w, nums) || (w ? nums.find(x => x.shown && eq(x.shown, w)) : null);
       if (!c) return { c };
       const same = nums.filter(x => eq(x.name, c.name));
       if (same.length < 2) return { c };
@@ -132,14 +173,13 @@
       return { type: override.type, source: 'override' };
     }
     const rules = (rulesDoc && rulesDoc.rules) || [];
-    for (let i = 0; i < rules.length; i++) {
-      const rest = matchRule(col.name, rules[i]);
-      if (rest === null) continue;
-      const t = rules[i].total;
+    const hit = findRule(col, rules);
+    if (hit) {
+      const t = hit.rule.total;
       const spec = t.type === 'ratio'
-        ? { type: 'ratio', numerator: fill(t.numerator, rest), denominator: fill(t.denominator, rest), multiplier: t.multiplier }
+        ? { type: 'ratio', numerator: fill(t.numerator, hit.rest), denominator: fill(t.denominator, hit.rest), multiplier: t.multiplier }
         : t;
-      return fromSpec(spec, 'rule', 'Rule ' + (i + 1));
+      return fromSpec(spec, 'rule', 'Rule ' + (hit.i + 1));
     }
     const def = rulesDoc && rulesDoc.default && TOTAL_TYPES.includes(rulesDoc.default.type) ? rulesDoc.default : { type: 'sum' };
     return fromSpec(def, 'default');
@@ -321,6 +361,8 @@
     findColumn,
     matchParam,
     validateRules,
+    ruleFormat,
+    settingsSizeNote,
     resolveTotal,
     describeTotal,
     computeTotal,

@@ -32,7 +32,7 @@ A fast table for Tableau worksheets, with correct totals for ratio columns, head
 
 **Totals**
 - Ratio columns total as a ratio of the summed parts, not a sum of ratios. Divide by zero gives a blank
-- Weighted averages (opt-in, Format → Display → "Let viewers total a column as a weighted average"): a column menu's "Total as weighted average…" totals that column as Σ(value × weight) ÷ Σ(weight) using a chosen number column, for example Discount weighted by Sales. A rule of thumb: weight by whatever the number is "per". The choice is saved with each person's layout (an author's choice is the starting point for viewers), and the tooltip names the weight. Weights that add up to zero or less leave the total blank
+- Weighted averages (opt-in, Format → Display → "Let viewers total a column as a weighted average"): a column menu's "Total as weighted average…" totals that column as Σ(value × weight) ÷ Σ(weight) using a chosen number column, for example Discount weighted by Sales. A rule of thumb: weight by whatever the number is "per". The choice is saved with each person's layout (an author's choice is the starting point for viewers), the header shows a small "wtd" mark, and the tooltip names the weight. Weights that add up to zero or less leave the total blank
 - Totals and subtotals follow the table's own filters
 - Totals come from rules imported into each workbook (see below), then per-column overrides: Auto, Sum, Average, Min, Max, Ratio (A ÷ B × multiplier) or None
 
@@ -106,6 +106,8 @@ This example uses fields from Tableau's Superstore sample data, where `Orders` i
 - The first matching rule wins, so put exceptions above general rules
 - Both parts of a ratio must be on the Detail shelf. They can be hidden in the table and still feed the total. If one is missing, the total is blank and Format shows why
 - `type` can be `sum`, `avg`, `min`, `max`, `ratio` or `none`
+- A column whose header follows a parameter matches rules on the header it shows first, then on its field name. If "Column 1" shows Profit Ratio, it totals as Profit ÷ Sales, and when the parameter switches it to Discount, it averages. A ratio part can also be a column whose header shows that name
+- A rule can add an optional `format`, which the column uses alongside its total: `{ "when": { "equals": "Profit Ratio" }, "total": { ... }, "format": { "kind": "percent", "dec": 1 } }`. Keys are `kind` (`number`, `currency`, `percent`), `dec` (0 to 20), `units` (`none`, `K`, `M`, `B`, `auto`) and `neg` (`minus`, `parens`, `red`, `redparens`). Anything set for the column in Format wins over the rule. This is most useful for parameter-driven columns, where one column shows different fields
 
 ## Adding it to a worksheet
 

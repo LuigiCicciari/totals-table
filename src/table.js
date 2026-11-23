@@ -12,7 +12,7 @@
   const MAX_LEVELS = 3;
   const NUL = '\u0000null';
   // Semantic version (MAJOR.MINOR.PATCH); see CHANGELOG.md. The ?v= tags in the HTML are only for browser caches.
-  const VERSION = '1.7.1';
+  const VERSION = '1.7.2';
   const calcKey = d => d.kind === 'rank' ? '__rank:' + (d.dir || 'desc') + ':' + d.src : d.kind === 'run' || d.kind === 'pgrp' ? '__' + d.kind + ':' + d.src : '__' + d.kind + ':' + d.src + '|' + d.other;
 
   function defaults() {
@@ -156,6 +156,14 @@
       try { saved = JSON.parse(tableau.extensions.settings.get(SETTINGS_KEY) || 'null'); } catch (e) { saved = null; }
       this.cfg = mergeConfig(saved);
       this.applyStyle();
+      if (this.authoring) this.warnSize(tableau.extensions.settings.get(SETTINGS_KEY) || '');
+    }
+
+    // Authors are told once per session when settings get very large.
+    warnSize(json) {
+      const note = R.settingsSizeNote(json);
+      if (note && !this.sizeWarned) { this.sizeWarned = true; this.flash(note); }
+      return note;
     }
 
     // ---------- style ----------
@@ -188,7 +196,10 @@
 
     // Effective number format: Tableau's own, then the table-wide negative style, then the column's overrides.
     effSpec(c) {
-      const o = (!c.virtual && this.cfg.colFormat[c.key]) || {};
+      // A rule's format fills in whatever the column's own Format settings leave unset.
+      const rf = !c.virtual && R.ruleFormat(this.withShown(c), this.cfg.rules && this.cfg.rules.doc);
+      const own = (!c.virtual && this.cfg.colFormat[c.key]) || {};
+      const o = rf ? Object.assign({}, rf, ...Object.keys(own).filter(k => own[k] !== '' && own[k] != null).map(k => ({ [k]: own[k] }))) : own;
       const neg = o.neg || this.cfg.style.neg;
       const dec = o.dec === undefined || o.dec === '' ? null : Number(o.dec);
       if (!neg && dec == null && !o.units && !o.kind) return null;
@@ -256,9 +267,11 @@
 
     async saveConfig() {
       if (!this.authoring) return;
-      tableau.extensions.settings.set(SETTINGS_KEY, JSON.stringify(this.cfg));
+      const json = JSON.stringify(this.cfg);
+      tableau.extensions.settings.set(SETTINGS_KEY, json);
+      const note = this.warnSize(json);
       clearTimeout(this.saveTimer);
-      this.saveTimer = setTimeout(() => tableau.extensions.settings.saveAsync().catch(e => this.flash('Could not save: ' + e.message)), 600);
+      this.saveTimer = setTimeout(() => tableau.extensions.settings.saveAsync().catch(e => this.flash('Could not save: ' + e.message + (note ? ' ' + note : ''))), 600);
     }
 
     // Re-read whenever the workbook may have changed, so parameters added or renamed after the table was placed
@@ -565,6 +578,12 @@
       const l = this.linkFor(c);
       if (l && l.label && this.safeUrl(this.store.fmt[l.urlKey][i])) return l.label;
       return this.store.fmt[c.key][i];
+    }
+
+    // The column as rules see it: a header that follows a parameter adds the value it shows.
+    withShown(col) {
+      const p = this.paramFor(col);
+      return p ? { key: col.key, name: col.name, isNum: col.isNum, shown: p.value } : col;
     }
 
     paramFor(col) {
@@ -883,7 +902,7 @@
       }
       const wk = this.weightFor(c);
       if (wk) return { type: 'wavg', weightKey: wk, source: 'weight', text: 'Average weighted by ' + this.labelFor(this.colDef(wk)) };
-      const t = R.resolveTotal(c, this.store.columns.filter(x => !x.virtual), this.cfg.rules && this.cfg.rules.doc, this.cfg.totalOverrides[c.key]);
+      const t = R.resolveTotal(this.withShown(c), this.store.columns.filter(x => !x.virtual).map(x => this.withShown(x)), this.cfg.rules && this.cfg.rules.doc, this.cfg.totalOverrides[c.key]);
       // A part hidden by its parameter is never named by that parameter's "(none)" value.
       t.text = R.describeTotal(t, this.store.columns.map(x => ({ key: x.key, name: !x.virtual && this.autoHidden(x) ? 'a hidden column' : this.labelFor(x) })));
       return t;
@@ -1379,8 +1398,9 @@
         const how = this.formulaLine(c);
         const p = this.paramFor(c);
         const ariaSort = sort && si === 0 ? ` aria-sort="${sort.dir === 'desc' ? 'descending' : 'ascending'}"` : '';
-        h += `<div ${this.cellAttrs(c, 'tp-h', '', 'columnheader')} data-i="${i}" aria-label="${esc(c.label + (sort && sorts.length > 1 ? ', sort ' + (si + 1) + ' of ' + sorts.length : ''))}"${ariaSort} title="${esc(c.label + (p && this.authoring ? ' (from parameter ' + p.name + ')' : '') + (how ? '\n' + how : '') + sortTip)}">` +
-          `<span class="tp-hl">${esc(c.label)}<span aria-hidden="true">${arrow}</span></span>` +
+        const wtd = c.isNum && c.total && c.total.type === 'wavg';
+        h += `<div ${this.cellAttrs(c, 'tp-h', '', 'columnheader')} data-i="${i}" aria-label="${esc(c.label + (wtd ? ', weighted average total' : '') + (sort && sorts.length > 1 ? ', sort ' + (si + 1) + ' of ' + sorts.length : ''))}"${ariaSort} title="${esc(c.label + (p && this.authoring ? ' (from parameter ' + p.name + ')' : '') + (how ? '\n' + how : '') + sortTip)}">` +
+          `<span class="tp-hl">${esc(c.label)}${wtd ? '<span class="tp-wtd" aria-hidden="true">wtd</span>' : ''}<span aria-hidden="true">${arrow}</span></span>` +
           `<button class="tp-hm" type="button" tabindex="-1" data-i="${i}" aria-label="Column menu for ${esc(c.label)}">▾</button>` +
           (canEdit ? `<span class="tp-rz" data-i="${i}"></span>` : '') + '</div>';
       });
