@@ -12,7 +12,7 @@
   const MAX_LEVELS = 3;
   const NUL = '\u0000null';
   // Semantic version (MAJOR.MINOR.PATCH); see CHANGELOG.md. The ?v= tags in the HTML are only for browser caches.
-  const VERSION = '1.7.2';
+  const VERSION = '1.7.3';
   const calcKey = d => d.kind === 'rank' ? '__rank:' + (d.dir || 'desc') + ':' + d.src : d.kind === 'run' || d.kind === 'pgrp' ? '__' + d.kind + ':' + d.src : '__' + d.kind + ':' + d.src + '|' + d.other;
 
   function defaults() {
@@ -32,13 +32,15 @@
       headerLinks: {},
       totalOverrides: {},
       rules: null,
-      export: { formats: 'excel', excelTotals: true, subtotals: true, filename: '{sheet} {date}' },
+      export: { formats: 'excel', excelTotals: true, subtotals: true, filename: '{sheet} {date}', infoSheet: false },
       // Catch-all values such as "Other" that sort after everything else in their column in the default order.
       lastRows: { values: '', always: false },
       // Layouts an author saves in the workbook for every viewer.
       sharedLayouts: [],
       links: {},
       cf: {},
+      // Per column: a short note an author writes, shown in the header tooltip.
+      descriptions: {},
       colGroups: {},
       colFormat: {},
       // Per column: hide it while a parameter has one of these values, e.g. { param: 'Show Discount', values: 'False' }.
@@ -71,6 +73,11 @@
     out.totalOverrides = objMap(saved.totalOverrides);
     out.links = objMap(saved.links);
     out.cf = objMap(saved.cf);
+    for (const r of Object.values(out.cf)) {
+      if (r.type === 'values') r.values = Array.isArray(r.values) ? r.values.filter(x => x && typeof x.v === 'string' && x.v.trim() && TEXT_COLORS[x.color]).slice(0, 50) : [];
+    }
+    out.descriptions = {};
+    for (const [k, v] of Object.entries(obj(saved.descriptions))) if (typeof v === 'string' && v.trim() && k !== '__proto__') out.descriptions[k] = v.trim().slice(0, 300);
     out.colGroups = obj(saved.colGroups);
     out.colFormat = objMap(saved.colFormat);
     for (const f of Object.values(out.colFormat)) {
@@ -106,6 +113,15 @@
     sym: { bad: '✕', warn: '!', good: '✓' },
     word: { bad: 'Below target', warn: 'Watch', good: 'On target' },
     bar: '#A9CDEB'
+  };
+  // Colors for text values (for example Late in red). Tints keep the table's text readable; text colors read on white.
+  const TEXT_COLORS = {
+    red: { bg: '#F6CDB6', text: '#9E2A2B' },
+    amber: { bg: '#FBE7A8', text: '#8A6100' },
+    green: { bg: '#BFE6D8', text: '#00704F' },
+    blue: { bg: '#CFE3F6', text: '#0B5CAD' },
+    purple: { bg: '#E4DAF5', text: '#5B21B6' },
+    gray: { bg: '#E5E7EB', text: '#374151' }
   };
 
   function mix(a, b, t) {
@@ -1300,6 +1316,14 @@
       const rule = this.cfg.cf[c.key];
       if (!rule || !rule.type || v == null || v !== v) return null;
       if ((this.layout.cfOff || []).includes(c.key)) return null;
+      if (rule.type === 'values') {
+        if (c.isNum || isTotal) return null;
+        const s = String(v).trim().toLowerCase();
+        const hit = (rule.values || []).find(x => x.v.trim().toLowerCase() === s);
+        const col = hit && TEXT_COLORS[hit.color];
+        if (!col) return null;
+        return rule.target === 'text' ? { style: 'color:' + col.text + ';', cls: 'cf', font: col.text } : { style: 'background-color:' + col.bg + ';', cls: 'cf', fill: col.bg };
+      }
       if (isTotal && !rule.totals) return null;
       if (rule.type === 'threshold') {
         const lvl = this.cfLevel(rule, c, v);
@@ -1337,6 +1361,7 @@
       if (!r || !r.type) return '';
       if ((this.layout.cfOff || []).includes(c.key)) return '\nFormatting: hidden (column menu → Show formatting)';
       if (r.type === 'bars') return '\nFormatting: data bars';
+      if (r.type === 'values') return '\nFormatting: colors by value';
       if (r.type === 'scale') return '\nFormatting: color scale' + (r.better === 'none' ? '' : r.better === 'lower' ? ', lower is better' : ', higher is better');
       const name = d => {
         if (d && d.param) {
@@ -1399,7 +1424,8 @@
         const p = this.paramFor(c);
         const ariaSort = sort && si === 0 ? ` aria-sort="${sort.dir === 'desc' ? 'descending' : 'ascending'}"` : '';
         const wtd = c.isNum && c.total && c.total.type === 'wavg';
-        h += `<div ${this.cellAttrs(c, 'tp-h', '', 'columnheader')} data-i="${i}" aria-label="${esc(c.label + (wtd ? ', weighted average total' : '') + (sort && sorts.length > 1 ? ', sort ' + (si + 1) + ' of ' + sorts.length : ''))}"${ariaSort} title="${esc(c.label + (p && this.authoring ? ' (from parameter ' + p.name + ')' : '') + (how ? '\n' + how : '') + sortTip)}">` +
+        const desc = !c.virtual && this.cfg.descriptions[c.key];
+        h += `<div ${this.cellAttrs(c, 'tp-h', '', 'columnheader')} data-i="${i}" aria-label="${esc(c.label + (wtd ? ', weighted average total' : '') + (sort && sorts.length > 1 ? ', sort ' + (si + 1) + ' of ' + sorts.length : ''))}"${ariaSort}${desc ? ` aria-description="${esc(desc)}"` : ''} title="${esc(c.label + (p && this.authoring ? ' (from parameter ' + p.name + ')' : '') + (desc ? '\n' + desc : '') + (how ? '\n' + how : '') + sortTip)}">` +
           `<span class="tp-hl">${esc(c.label)}${wtd ? '<span class="tp-wtd" aria-hidden="true">wtd</span>' : ''}<span aria-hidden="true">${arrow}</span></span>` +
           `<button class="tp-hm" type="button" tabindex="-1" data-i="${i}" aria-label="Column menu for ${esc(c.label)}">▾</button>` +
           (canEdit ? `<span class="tp-rz" data-i="${i}"></span>` : '') + '</div>';
@@ -1475,7 +1501,7 @@
       const nulls = cols.map(c => esc(this.nullFor(c)));
       const fmts = cols.map(c => st.fmt[c.key]);
       const links = cols.map(c => { const l = this.linkFor(c); return l ? { urls: st.fmt[l.urlKey], label: l.label } : null; });
-      const cfCols = cols.map(c => !!(c.isNum && this.cfg.cf[c.key] && this.cfg.cf[c.key].type));
+      const cfCols = cols.map(c => { const r = this.cfg.cf[c.key]; return !!(r && r.type && (c.isNum ? r.type !== 'values' : r.type === 'values')); });
       const reds = cols.map(c => !!(c.isNum && c.spec && c.spec.red));
       const rg = this.normRange();
       const q = this.search ? this.search.toLowerCase() : '';
@@ -1510,7 +1536,7 @@
         for (let j = 0; j < cols.length; j++) {
           const v = fmts[j][d];
           const inRange = rg && r >= rg.r0 && r <= rg.r1 && j >= rg.c0 && j <= rg.c1;
-          const f = cfCols[j] ? this.cellFormat(cols[j], st.raw[cols[j].key][d], false) : null;
+          const f = cfCols[j] ? this.cellFormat(cols[j], cols[j].isNum ? st.raw[cols[j].key][d] : v, false) : null;
           let inner = v == null ? nulls[j] : this.cfInner(f, mark(j, v));
           const lk = links[j];
           const url = lk && this.safeUrl(lk.urls[d]);
@@ -2773,7 +2799,7 @@
           ['rename', 'Rename…'], (this.authoring ? lay.labels && lay.labels[c.key] : this.local && this.local.labels && this.local.labels[c.key]) ? ['unrename', 'Reset name'] : null);
         // Shares only make sense for columns that add up, so ratio columns don't offer it.
         // Viewers can hide formatting they find distracting; it's saved with their layout.
-        if (c.isNum && this.cfg.cf[c.key] && this.cfg.cf[c.key].type) {
+        if (this.cfg.cf[c.key] && this.cfg.cf[c.key].type) {
           const off = (lay.cfOff || []).includes(c.key);
           items.push('-', [off ? 'cf-show' : 'cf-hide', off ? 'Show formatting' : 'Hide formatting']);
         }
@@ -3232,8 +3258,37 @@
           return out;
         }, []).filter(s => s.label) : null,
         format: (sc, v, isTotal) => this.cellFormat(this.colDef(sc.key), v, isTotal),
+        info: this.cfg.export.infoSheet ? this.downloadInfo() : null,
         barColumns: cols.filter(c => c.isNum && this.cfg.cf[c.key] && this.cfg.cf[c.key].type === 'bars' && !(this.layout.cfOff || []).includes(c.key)).map(c => ({ key: c.key, totals: !!this.cfg.cf[c.key].totals }))
       };
+    }
+
+    // What the "Download info" tab lists: the table's own filters, sort, subtotals and layout, by column header.
+    downloadInfo() {
+      const out = [['Sheet', this.ws.name], ['Downloaded', new Date().toLocaleString()]];
+      const act = this.presets && this.activePreset();
+      out.push(['Layout', act ? act.name + (this.presetEdited(act) ? ' (edited)' : '') : !this.authoring && this.local && Object.keys(this.local).length ? 'Custom layout' : 'Published layout']);
+      out.push(['Rows', this.view.idx.length.toLocaleString() + ' of ' + this.store.n.toLocaleString()]);
+      const filt = [];
+      const how = { startswith: 'starts with', exact: 'is' }[this.cfg.filterMode] || 'contains';
+      for (const c of this.view.cols) {
+        const f = !c.virtual && this.filters[c.key];
+        if (!f) continue;
+        const has = x => x !== '' && x != null;
+        if (c.isNum && (has(f.min) || has(f.max))) filt.push(c.label + ': ' + (has(f.min) && has(f.max) ? f.min + ' to ' + f.max : has(f.min) ? 'at least ' + f.min : 'at most ' + f.max));
+        if (!c.isNum && f.text) filt.push(c.label + ' ' + how + ' "' + f.text + '"');
+        if (f.keep || f.exclude) filt.push(c.label + (f.keep ? ': only ' : ': not ') + (f.keep || f.exclude).map(v => this.valueText(c, v)).join(', '));
+      }
+      if (this.search) filt.push('Search: "' + this.search + '"');
+      const top = this.topNActive();
+      if (top) filt.push((top.dir === 'bottom' ? 'Bottom ' : 'Top ') + top.n + ' by ' + this.labelFor(this.colDef(top.key)) + (this.groups ? ' in each group' : ''));
+      (filt.length ? filt : ['None']).forEach((t, i) => out.push([i ? '' : 'Table filters', t]));
+      const sorts = this.sortList().map(s => { const c = this.colDef(s.key); return c ? this.labelFor(c) + (c.isNum ? (s.dir === 'desc' ? ', largest first' : ', smallest first') : this.isDateCol(c) ? (s.dir === 'desc' ? ', newest first' : ', oldest first') : (s.dir === 'desc' ? ', Z to A' : ', A to Z')) : null; }).filter(Boolean);
+      out.push(['Sorted by', sorts.length ? sorts.join('; ') : 'Original order']);
+      const groups = this.groupKeys().map(k => this.colDef(k)).filter(Boolean).map(c => this.labelFor(c));
+      if (groups.length) out.push(['Subtotals by', groups.join(', then ')]);
+      out.push(['', ''], ['Note', 'Dashboard filters set in Tableau are already applied to the data and are not listed here.']);
+      return out;
     }
 
     async download(kind) {

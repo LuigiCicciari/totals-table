@@ -117,9 +117,13 @@
     const applyFormat = (row, values, isTotal) => {
       if (!snap.format) return;
       cols.forEach((c, k) => {
-        if (!c.isNum) return;
-        const v = values[k];
-        if (typeof v !== 'number') return;
+        let v = values[k];
+        if (c.isNum) { if (typeof v !== 'number') return; }
+        else {
+          // Text columns can be colored by value; a link cell is matched on its text.
+          if (v && typeof v === 'object') v = v.text;
+          if (typeof v !== 'string' || !v) return;
+        }
         const f = snap.format(c, v, isTotal);
         if (!f) return;
         const cell = row.getCell(k + 1);
@@ -198,6 +202,17 @@
     // Excel's filter/sort would scramble subtotal groups, so it is only added to plain tables.
     if (!top && !outline && lastData >= firstData && cols.length) {
       ws.autoFilter = { from: { row: headRow, column: 1 }, to: { row: lastData, column: cols.length } };
+    }
+    // Optional second tab saying what the download shows (filters, sort, layout).
+    if (snap.info && snap.info.length) {
+      const name = ws.name.toLowerCase() === 'download info' ? 'Download info 2' : 'Download info';
+      const is = wb.addWorksheet(name);
+      is.columns = [{ width: 18 }, { width: 80 }];
+      for (const [k, v] of snap.info) {
+        const r = is.addRow([cleanText(k), cleanText(v)]);
+        r.getCell(1).font = { bold: true };
+        r.getCell(2).alignment = { wrapText: true, vertical: 'top' };
+      }
     }
     return wb.xlsx.writeBuffer();
   }

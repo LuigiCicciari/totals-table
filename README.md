@@ -27,6 +27,7 @@ A fast table for Tableau worksheets, with correct totals for ratio columns, head
 - Tableau tooltips on hover, mark selection on click (Ctrl/Cmd-click adds), so dashboard actions keep working. Click the row again, click any empty space in the table, or press Esc to clear the selection
 - Only the rows on screen are drawn, so large tables scroll smoothly. Rows appear while the rest are still loading
 - The info icon shows the version Tableau is running, such as 1.0.0 (so you can tell when an update has reached Cloud; see [CHANGELOG.md](CHANGELOG.md) for what changed in each version), and load timing, split into Tableau query time and load/draw time
+- Column descriptions (optional, Format → Columns & totals, under each header name): a short note such as "Profit after discounts" shows in the header tooltip and is read by screen readers. For a column whose header follows a parameter, describe the column in general, since the same note shows for every field it switches to
 - Hovering a header shows its name, how it totals when that isn't a plain sum (for example "Profit ÷ Sales" for Profit Ratio, taken from the totals rules), and its sort. The column menu adds the total, any formatting rule and the original field name
 - When filters leave no rows, the table says so and offers Clear filters
 
@@ -40,6 +41,7 @@ A fast table for Tableau worksheets, with correct totals for ratio columns, head
 - Thresholds: good / watch / bad bands for any number column, with "higher is better" or "lower is better". Cut-off values can be fixed or come from a parameter, so a goal set on the dashboard recolors the table live
 - Color scales: a gradient across the 5th to 95th percentile of what's on screen, good-to-bad or a single color
 - Data bars: a bar behind each number, sized to the largest value on screen
+- Colors by value (text columns, opt-in): list values and pick a color for each, for example "Late" in red, "On time" in green and "Pending" in gray (Superstore's Ship Mode or Segment work the same way). It matches the whole value shown, ignoring capitals, and colors either the background or the text. The value itself is the label, so the meaning never depends on color alone
 - Accessible by design: the colors are colorblind-safe (checked under protan, deutan and tritan simulation), text contrast stays above 5:1, and thresholds also show ✓ ! ✕ symbols plus screen-reader text, so meaning never depends on color alone
 - Totals and subtotals stay plain unless turned on per column. Formatting recalculates with filters
 - Viewers who find it distracting can choose Hide formatting from a column's menu. Like other viewer changes, it's saved in their own browser and undone by Reset, and their downloads match what they see
@@ -65,6 +67,7 @@ A fast table for Tableau worksheets, with correct totals for ratio columns, head
 - CSV: raw data only. Every row, never totals or subtotals. UTF-8, numbers at full value (not rounded to what the table shows) so pivots and recalculated ratios match the dashboard, the same values the Excel download stores, dates as `yyyy-mm-dd`
 - Collapsed subtotal groups never hide rows from a download. In Excel, subtotal rows sit above their rows, grouped with Excel's +/- outline (one outline level per subtotal level, so Excel's 1 2 3 buttons collapse to each level), and groups collapsed in the table start collapsed in the file
 - File name template with `{sheet}`, `{date}`, `{time}` and `{param:Parameter Name}`
+- "Download info" tab (opt-in, Format → Download): Excel files get a second tab listing the sheet, when it was downloaded, the layout, how many rows are shown, the table filters and search, Keep only and Exclude, top or bottom N, the sort and the subtotals, all by column header. Dashboard filters set in Tableau are already applied to the data, so the tab doesn't list them
 
 **Keyboard and screen readers**
 - The table is one Tab stop (the filter boxes, when shown, are their own Tab stops). Arrow keys move between cells, Home and End go to the start and end of a row, Ctrl+Home and Ctrl+End to the first and last cell, and Page Up and Page Down move a page at a time

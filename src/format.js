@@ -41,6 +41,7 @@
     document.querySelectorAll('input[name="formats"]').forEach(r => { r.checked = r.value === cfg.export.formats; });
     $('excelTotals').checked = cfg.export.excelTotals;
     $('subtotals').checked = cfg.export.subtotals;
+    $('infoSheet').checked = !!cfg.export.infoSheet;
     $('filename').value = cfg.export.filename;
     preview();
   }
@@ -64,6 +65,7 @@
       formats: f ? f.value : 'excel',
       excelTotals: $('excelTotals').checked,
       subtotals: $('subtotals').checked,
+      infoSheet: $('infoSheet').checked,
       filename: $('filename').value.trim() || '{sheet} {date}'
     };
   }
@@ -129,7 +131,8 @@
       const totalBlock = c.isNum ? totalCell + `<div class="resolves" id="res-${i}">${resolvesHtml(c)}</div>` : totalCell;
       return `<tr>
         <td class="name" title="${esc(c.key)}">${esc(c.name)}</td>
-        <td><input type="text" data-i="${i}" data-k="label" value="${esc(labels[c.key] || '')}" placeholder="${esc(autoParam ? 'Parameter value' : c.name)}"></td>
+        <td><input type="text" data-i="${i}" data-k="label" value="${esc(labels[c.key] || '')}" placeholder="${esc(autoParam ? 'Parameter value' : c.name)}" aria-label="Header for ${esc(c.name)}">` +
+          `<input type="text" class="desc" data-i="${i}" data-k="desc" maxlength="300" value="${esc(cfg.descriptions[c.key] || '')}" placeholder="Description (optional)" aria-label="Description for ${esc(c.name)}"></td>
         <td><input type="text" class="grp" data-i="${i}" data-k="group" list="groupList" value="${esc(cfg.colGroups[c.key] || '')}" placeholder="None" aria-label="Group for ${esc(c.name)}"></td>
         <td><select data-i="${i}" data-k="link">
           <option value="__auto__"${linkSel === '__auto__' ? ' selected' : ''}>Auto${autoParam ? ' (' + esc(autoParam) + ')' : ' (none found)'}</option>
@@ -175,6 +178,11 @@
       cfg.colGroups = Object.assign({}, cfg.colGroups);
       if (el.value.trim()) cfg.colGroups[c.key] = el.value.trim(); else delete cfg.colGroups[c.key];
       if (e.type === 'change') fillGroupList();
+      return;
+    }
+    if (k === 'desc') {
+      cfg.descriptions = Object.assign({}, cfg.descriptions);
+      if (el.value.trim()) cfg.descriptions[c.key] = el.value.trim(); else delete cfg.descriptions[c.key];
       return;
     }
     if (k === 'label') {
@@ -244,10 +252,34 @@
       </div><div class="hint">With one value, only that side is colored (useful for flagging just the problems). With both, values in between get ! Watch. Values are in the units shown, so 5 means 5% on a percent column.</div>`;
   }
 
+  const TEXT_COLOR_NAMES = [['red', 'Red'], ['amber', 'Amber'], ['green', 'Green'], ['blue', 'Blue'], ['purple', 'Purple'], ['gray', 'Gray']];
+
+  // Text columns: a list of values, each with a color, for example Late in red and On time in green.
+  function valuesSettings(c, i, r) {
+    const list = r.values && r.values.length ? r.values : [{ v: '', color: 'red' }];
+    return '<div class="cfset tvs">' + list.map((x, n) => `<div class="tv">
+        <input type="text" data-i="${i}" data-k="tvText" data-n="${n}" value="${esc(x.v)}" placeholder="Value, e.g. Late" aria-label="Value ${n + 1} for ${esc(c.name)}">
+        <select data-i="${i}" data-k="tvColor" data-n="${n}" aria-label="Color for value ${n + 1}">${TEXT_COLOR_NAMES.map(([v, t]) => `<option value="${v}"${x.color === v ? ' selected' : ''}>${t}</option>`).join('')}</select>
+        <button type="button" data-i="${i}" data-k="tvDel" data-n="${n}" aria-label="Remove value ${n + 1}">Remove</button></div>`).join('') +
+      `<div><button type="button" data-i="${i}" data-k="tvAdd">Add value</button>
+        <label>Color the <select data-i="${i}" data-k="target"><option value="bg"${r.target !== 'text' ? ' selected' : ''}>background</option><option value="text"${r.target === 'text' ? ' selected' : ''}>text</option></select></label></div>` +
+      '</div><div class="hint">Matches the whole value shown in the cell, ignoring capitals. Values not listed stay plain.</div>';
+  }
+
   function renderFormatting() {
-    const nums = cols.map((c, i) => ({ c, i })).filter(x => x.c.isNum);
+    const nums = cols.map((c, i) => ({ c, i }));
     $('cfRows').innerHTML = nums.map(({ c, i }) => {
       const r = cfg.cf[c.key] || {};
+      if (!c.isNum) {
+        return `<tr>
+        <td class="name" title="${esc(c.key)}">${esc(c.name)}</td>
+        <td><select data-i="${i}" data-k="type" aria-label="Formatting style for ${esc(c.name)}">
+          <option value=""${r.type !== 'values' ? ' selected' : ''}>None</option>
+          <option value="values"${r.type === 'values' ? ' selected' : ''}>Colors by value</option>
+        </select></td>
+        <td>${r.type === 'values' ? valuesSettings(c, i, r) : '<span class="muted">—</span>'}</td>
+      </tr>`;
+      }
       return `<tr>
         <td class="name" title="${esc(c.key)}">${esc(c.name)}</td>
         <td><select data-i="${i}" data-k="type" aria-label="Formatting style for ${esc(c.name)}">
@@ -258,7 +290,7 @@
         </select></td>
         <td>${r.type ? cfSettings(c, i, r) : '<span class="muted">—</span>'}</td>
       </tr>`;
-    }).join('') || '<tr><td colspan="3" class="muted">No number columns on this table.</td></tr>';
+    }).join('') || '<tr><td colspan="3" class="muted">No columns on this table.</td></tr>';
   }
 
   function onCfChange(e) {
@@ -268,9 +300,22 @@
     const k = el.dataset.k;
     const r = Object.assign({}, cfg.cf[c.key]);
     let rerender = false;
+    if (k === 'tvText' || k === 'tvColor' || k === 'tvAdd' || k === 'tvDel') {
+      const list = (r.values && r.values.length ? r.values : [{ v: '', color: 'red' }]).map(x => Object.assign({}, x));
+      const n = +el.dataset.n;
+      if (k === 'tvText') list[n].v = el.value;
+      else if (k === 'tvColor') list[n].color = el.value;
+      else if (k === 'tvAdd') list.push({ v: '', color: TEXT_COLOR_NAMES[list.length % TEXT_COLOR_NAMES.length][0] });
+      else list.splice(n, 1);
+      r.values = list;
+      cfg.cf[c.key] = r;
+      if (k === 'tvAdd' || k === 'tvDel') renderFormatting();
+      return;
+    }
     if (k === 'type') {
       if (!el.value) { delete cfg.cf[c.key]; renderFormatting(); return; }
       r.type = el.value;
+      if (el.value === 'values') { cfg.cf[c.key] = { type: 'values', values: [{ v: '', color: 'red' }] }; renderFormatting(); return; }
       if (!r.better) r.better = 'higher';
       rerender = true;
     } else if (k === 'better') { r.better = el.value; rerender = true; }
@@ -469,8 +514,9 @@
     document.querySelectorAll('[role="tab"]').forEach(t => t.addEventListener('click', () => { readSimple(); showTab(t.dataset.tab); }));
     $('colRows').addEventListener('change', onColumnChange);
     $('cfRows').addEventListener('change', onCfChange);
-    $('cfRows').addEventListener('input', e => { if (/Value$/.test(e.target.dataset.k || '')) onCfChange(e); });
-    $('colRows').addEventListener('input', e => { if (['label', 'group', 'multiplier', 'urlLabel', 'hwValues'].includes(e.target.dataset.k)) onColumnChange(e); });
+    $('cfRows').addEventListener('input', e => { if (/Value$|^tvText$/.test(e.target.dataset.k || '')) onCfChange(e); });
+    $('cfRows').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b) onCfChange({ target: b }); });
+    $('colRows').addEventListener('input', e => { if (['label', 'desc', 'group', 'multiplier', 'urlLabel', 'hwValues'].includes(e.target.dataset.k)) onColumnChange(e); });
     $('filename').addEventListener('input', preview);
     $('rulesFile').addEventListener('change', e => {
       const f = e.target.files && e.target.files[0];

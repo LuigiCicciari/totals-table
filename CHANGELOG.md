@@ -2,6 +2,13 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.7.3 (2026-11-30)
+
+**Added** (all opt-in; nothing changes until an author turns them on)
+- Column descriptions: Format → Columns & totals has a Description box under each header name. The note shows in the header tooltip and is read by screen readers.
+- Colors by value for text columns: Format → Formatting lists text columns with a "Colors by value" style. Pick values and a color for each (red, amber, green, blue, purple or gray), and choose whether to color the background or the text. Matching ignores capitals and uses the whole value shown. Excel downloads keep the colors, and viewers can hide them from the column menu like other formatting.
+- "Download info" tab in Excel: Format → Download → "Add a Download info tab". Each Excel file then lists the sheet, download time, layout, rows shown, table filters, search, Keep only and Exclude, top or bottom N, sort and subtotals, by column header. Dashboard filters set in Tableau are not listed, since they are already applied to the data.
+
 ## 1.7.2 (2026-11-23)
 
 **Added**
