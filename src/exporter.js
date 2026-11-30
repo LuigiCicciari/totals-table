@@ -118,17 +118,23 @@
     }).join(';');
     const applyFormat = (row, values, isTotal) => {
       if (!snap.format) return;
-      cols.forEach((c, k) => {
+      const fs = cols.map((c, k) => {
         let v = values[k];
-        if (c.isNum) { if (typeof v !== 'number') return; }
+        if (c.isNum) { if (typeof v !== 'number') return null; }
         else {
           // Text columns can be colored by value; a link cell is matched on its text.
           if (v && typeof v === 'object') v = v.text;
-          if (typeof v !== 'string' || !v) return;
+          if (typeof v !== 'string' || !v) return null;
         }
-        const f = snap.format(c, v, isTotal);
-        if (!f) return;
+        return snap.format(c, v, isTotal);
+      });
+      // A whole-row rule fills every cell that has no color of its own; the leftmost such column wins.
+      const rowF = fs.find(f => f && f.rowFill);
+      cols.forEach((c, k) => {
+        const f = fs[k];
         const cell = row.getCell(k + 1);
+        if (rowF && !(f && f.fill)) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(rowF.rowFill) } };
+        if (!f) return;
         if (f.fill) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(f.fill) } };
         if (f.font) cell.font = Object.assign({}, cell.font, { color: { argb: argb(f.font) } });
         if (f.sym) cell.numFmt = withSymbol(c.excelFmt, f.sym);
@@ -138,6 +144,14 @@
     // Subtotal rows sit above their detail rows, which are grouped with Excel's outline (+/- in the margin).
     // Other rows (Top N) are kept even when subtotal rows are left out, so the file still matches the screen.
     const keepGroup = r => r.type === 'group' && (snap.includeSubtotals || r.isOther);
+    // Columns showing repeated values once are blank in Excel too, as on screen; group rows start a new run.
+    const rep = cols.map(c => !!c.hideRepeats);
+    const anyRep = rep.some(Boolean);
+    const same = (a, b) => {
+      const t = x => x && typeof x === 'object' ? (x instanceof Date ? x.getTime() : x.text) : x;
+      return t(a) === t(b);
+    };
+    let prevVals = null;
     const outline = snap.rows.some(keepGroup);
     if (outline) {
       ws.properties.outlineProperties = { summaryBelow: false, summaryRight: false };
@@ -160,6 +174,7 @@
     const dataRows = [];
     for (const r of snap.rows) {
       if (r.type === 'group') {
+        prevVals = null;
         if (!keepGroup(r)) continue;
         const gv = totalsValues(r.totals, r.label);
         const gr = ws.addRow(gv);
@@ -170,9 +185,15 @@
         if (r.hidden) gr.hidden = true;
       } else {
         const vals = cols.map(c => xlCell(snap.value(c, r.i), c));
-        const row = ws.addRow(vals);
+        let shown = vals;
+        if (anyRep && prevVals) {
+          let chain = true;
+          shown = vals.map((v, k) => { if (!rep[k]) return v; chain = chain && same(v, prevVals[k]); return chain ? null : v; });
+        }
+        prevVals = vals;
+        const row = ws.addRow(shown);
         dataRows.push(ws.rowCount);
-        vals.forEach((v, k) => { if (v && v.hyperlink) row.getCell(k + 1).font = { color: { argb: 'FF0563C1' }, underline: true }; });
+        shown.forEach((v, k) => { if (v && v.hyperlink) row.getCell(k + 1).font = { color: { argb: 'FF0563C1' }, underline: true }; });
         cols.forEach((c, k) => { if (c.bold) { const cell = row.getCell(k + 1); cell.font = Object.assign({}, cell.font, { bold: true }); } });
         applyFormat(row, vals, false);
         if (outline && r.level) {
@@ -203,7 +224,7 @@
       });
     }
     // Excel's filter/sort would scramble subtotal groups, so it is only added to plain tables.
-    if (!top && !outline && lastData >= firstData && cols.length) {
+    if (!top && !outline && !anyRep && lastData >= firstData && cols.length) {
       ws.autoFilter = { from: { row: headRow, column: 1 }, to: { row: lastData, column: cols.length } };
     }
     // Optional second tab saying what the download shows (filters, sort, layout).

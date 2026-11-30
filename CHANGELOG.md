@@ -2,6 +2,14 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.7.5 (2026-12-01)
+
+**Added** (opt-in; nothing changes until an author turns these on)
+- Whole-row colors: thresholds and colors by value have a new "whole row" choice under "Color the". The row is tinted, the cell that set it keeps its ✓ ! ✕ symbol and screen reader word, and the leftmost column wins when several color the same row. "Apply to" works as for cell colors, selected rows stay visibly selected, and Excel fills the same rows.
+- Show repeated values once: a checkbox per text column in Format → Columns & totals. A value hides when it matches the row above and every ticked column to its left also matches; group rows start a new block, and the first row on screen always shows its values. Screen readers, copy, Keep only and Exclude still use every value. Excel matches the screen with the repeats blank and leaves its filter buttons off, as it does for subtotals. CSV keeps every value.
+
+In testing on 40,000 rows with both on, a full redraw took 127 ms instead of 124 ms, and a scroll step 5.8 ms instead of 4.5 ms.
+
 ## 1.7.4 (2026-11-30)
 
 **Added** (opt-in; nothing changes until an author picks these)

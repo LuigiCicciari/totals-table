@@ -132,7 +132,8 @@
       return `<tr>
         <td class="name" title="${esc(c.key)}">${esc(c.name)}</td>
         <td><input type="text" data-i="${i}" data-k="label" value="${esc(labels[c.key] || '')}" placeholder="${esc(autoParam ? 'Parameter value' : c.name)}" aria-label="Header for ${esc(c.name)}">` +
-          `<input type="text" class="desc" data-i="${i}" data-k="desc" maxlength="300" value="${esc(cfg.descriptions[c.key] || '')}" placeholder="Description (optional)" aria-label="Description for ${esc(c.name)}"></td>
+          `<input type="text" class="desc" data-i="${i}" data-k="desc" maxlength="300" value="${esc(cfg.descriptions[c.key] || '')}" placeholder="Description (optional)" aria-label="Description for ${esc(c.name)}">` +
+          (!c.isNum ? `<label class="reprow"><input type="checkbox" data-i="${i}" data-k="hideRep"${cfg.hideRepeats[c.key] ? ' checked' : ''}> Show repeated values once</label>` : '') + `</td>
         <td><input type="text" class="grp" data-i="${i}" data-k="group" list="groupList" value="${esc(cfg.colGroups[c.key] || '')}" placeholder="None" aria-label="Group for ${esc(c.name)}"></td>
         <td><select data-i="${i}" data-k="link">
           <option value="__auto__"${linkSel === '__auto__' ? ' selected' : ''}>Auto${autoParam ? ' (' + esc(autoParam) + ')' : ' (none found)'}</option>
@@ -178,6 +179,11 @@
       cfg.colGroups = Object.assign({}, cfg.colGroups);
       if (el.value.trim()) cfg.colGroups[c.key] = el.value.trim(); else delete cfg.colGroups[c.key];
       if (e.type === 'change') fillGroupList();
+      return;
+    }
+    if (k === 'hideRep') {
+      cfg.hideRepeats = Object.assign({}, cfg.hideRepeats);
+      if (el.checked) cfg.hideRepeats[c.key] = true; else delete cfg.hideRepeats[c.key];
       return;
     }
     if (k === 'desc') {
@@ -246,7 +252,7 @@
         </select></label>
         <label>${lower ? '✓ at or below' : '✕ below'} ${cutInputs(i, 'low', r.low)}</label>
         <label>${lower ? '✕ above' : '✓ at or above'} ${cutInputs(i, 'high', r.high)}</label>
-        <label>Color the <select data-i="${i}" data-k="target"><option value="bg"${r.target !== 'text' ? ' selected' : ''}>background</option><option value="text"${r.target === 'text' ? ' selected' : ''}>text</option></select></label>
+        <label>Color the <select data-i="${i}" data-k="target"><option value="bg"${r.target !== 'text' && r.target !== 'row' ? ' selected' : ''}>background</option><option value="text"${r.target === 'text' ? ' selected' : ''}>text</option><option value="row"${r.target === 'row' ? ' selected' : ''}>whole row</option></select></label>
         <label><input type="checkbox" data-i="${i}" data-k="symbols"${r.symbols !== false ? ' checked' : ''}> Show ✓ ! ✕ symbols</label>
         <label>Apply to <select data-i="${i}" data-k="totalsMode" aria-label="Rows to color">
           <option value="body"${!r.totals ? ' selected' : ''}>rows only</option>
@@ -266,7 +272,7 @@
         <select data-i="${i}" data-k="tvColor" data-n="${n}" aria-label="Color for value ${n + 1}">${TEXT_COLOR_NAMES.map(([v, t]) => `<option value="${v}"${x.color === v ? ' selected' : ''}>${t}</option>`).join('')}</select>
         <button type="button" data-i="${i}" data-k="tvDel" data-n="${n}" aria-label="Remove value ${n + 1}">Remove</button></div>`).join('') +
       `<div><button type="button" data-i="${i}" data-k="tvAdd">Add value</button>
-        <label>Color the <select data-i="${i}" data-k="target"><option value="bg"${r.target !== 'text' ? ' selected' : ''}>background</option><option value="text"${r.target === 'text' ? ' selected' : ''}>text</option></select></label></div>` +
+        <label>Color the <select data-i="${i}" data-k="target"><option value="bg"${r.target !== 'text' && r.target !== 'row' ? ' selected' : ''}>background</option><option value="text"${r.target === 'text' ? ' selected' : ''}>text</option><option value="row"${r.target === 'row' ? ' selected' : ''}>whole row</option></select></label></div>` +
       '</div><div class="hint">Matches the whole value shown in the cell, ignoring capitals. Values not listed stay plain.</div>';
   }
 

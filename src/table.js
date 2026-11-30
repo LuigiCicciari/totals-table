@@ -12,7 +12,7 @@
   const MAX_LEVELS = 3;
   const NUL = '\u0000null';
   // Semantic version (MAJOR.MINOR.PATCH); see CHANGELOG.md. The ?v= tags in the HTML are only for browser caches.
-  const VERSION = '1.7.4';
+  const VERSION = '1.7.5';
   const calcKey = d => d.kind === 'rank' ? '__rank:' + (d.dir || 'desc') + ':' + d.src : d.kind === 'run' || d.kind === 'pgrp' ? '__' + d.kind + ':' + d.src : '__' + d.kind + ':' + d.src + '|' + d.other;
 
   function defaults() {
@@ -41,6 +41,8 @@
       cf: {},
       // Per column: a short note an author writes, shown in the header tooltip.
       descriptions: {},
+      // Text columns that show a value once for each run of identical rows, like a printed report.
+      hideRepeats: {},
       colGroups: {},
       colFormat: {},
       // Per column: hide it while a parameter has one of these values, e.g. { param: 'Show Discount', values: 'False' }.
@@ -76,6 +78,8 @@
     for (const r of Object.values(out.cf)) {
       if (r.type === 'values') r.values = Array.isArray(r.values) ? r.values.filter(x => x && typeof x.v === 'string' && x.v.trim() && TEXT_COLORS[x.color]).slice(0, 50) : [];
     }
+    out.hideRepeats = {};
+    for (const [k, v] of Object.entries(obj(saved.hideRepeats))) if (v === true && k !== '__proto__') out.hideRepeats[k] = true;
     out.descriptions = {};
     for (const [k, v] of Object.entries(obj(saved.descriptions))) if (typeof v === 'string' && v.trim() && k !== '__proto__') out.descriptions[k] = v.trim().slice(0, 300);
     out.colGroups = obj(saved.colGroups);
@@ -1332,14 +1336,18 @@
         const hit = (rule.values || []).find(x => x.v.trim().toLowerCase() === s);
         const col = hit && TEXT_COLORS[hit.color];
         if (!col) return null;
+        if (rule.target === 'row') return { style: '', cls: 'cf', rowFill: col.bg };
         return rule.target === 'text' ? { style: 'color:' + col.text + ';', cls: 'cf', font: col.text } : { style: 'background-color:' + col.bg + ';', cls: 'cf', fill: col.bg };
       }
       if (isTotal && !rule.totals) return null;
       if (rule.type === 'threshold') {
         const lvl = this.cfLevel(rule, c, v);
         if (!lvl) return null;
+        const sym = rule.symbols !== false ? CF.sym[lvl] : '';
+        // A whole-row rule tints the row; the cell that triggered it keeps its symbol and screen reader word.
+        if (rule.target === 'row') return { style: '', cls: 'cf', sym, word: CF.word[lvl], level: lvl, rowFill: CF.bg[lvl] };
         const style = rule.target === 'text' ? 'color:' + CF.text[lvl] + ';' : 'background-color:' + CF.bg[lvl] + ';';
-        return { style, cls: 'cf', sym: rule.symbols !== false ? CF.sym[lvl] : '', word: CF.word[lvl], level: lvl, fill: rule.target === 'text' ? null : CF.bg[lvl], font: rule.target === 'text' ? CF.text[lvl] : null };
+        return { style, cls: 'cf', sym, word: CF.word[lvl], level: lvl, fill: rule.target === 'text' ? null : CF.bg[lvl], font: rule.target === 'text' ? CF.text[lvl] : null };
       }
       const st = this.cfStats[c.key];
       if (!st) return null;
@@ -1479,9 +1487,10 @@
       const loading = !this.store.complete;
       const k = this.cfg.totals.location === 'top' ? this.navPre().indexOf('tt') : this.navPre().length + Math.max(1, this.view.disp.length);
       let h = `<div class="${cls}" role="row" aria-rowindex="${k + 1}">`;
+      const tint = loading ? '' : this.rowTint(cols.map(c => this.hasTotal(c) ? this.cellFormat(c, tot[c.key], true) : null));
       cols.forEach(c => {
         if (c.key === tot.__label || (!tot.__label && c === cols[0] && !c.isNum)) {
-          h += `<div ${this.cellAttrs(c)}>${esc(label)}</div>`;
+          h += `<div ${this.cellAttrs(c, '', tint)}>${esc(label)}</div>`;
         } else if (this.hasTotal(c)) {
           const v = tot[c.key];
           const text = loading ? '…' : v == null ? '' : (!tot.__label && c === cols[0] ? label + ' · ' : '') + this.totText(c, v);
@@ -1489,12 +1498,18 @@
           const title = !c.total ? '' : !this.authoring ? (c.total.problem ? '' : c.total.text)
             : c.total.text + (c.total.problem ? ': ' + c.total.problem : '') + (c.total.note ? '. ' + c.total.note : '') + (c.total.source === 'override' ? ' (set for this column)' : c.total.source === 'rule' ? ' (' + c.total.label + ')' : '');
           const f = loading ? null : this.cellFormat(c, v, true);
-          h += `<div ${this.cellAttrs(c, (c.total && c.total.problem ? 'warn' : '') + (f ? ' cf' : '') + (loading ? '' : this.negCls(c, v)), f && f.style)} title="${esc(title)}">${this.cfInner(f, esc(text))}</div>`;
+          h += `<div ${this.cellAttrs(c, (c.total && c.total.problem ? 'warn' : '') + (f ? ' cf' : '') + (loading ? '' : this.negCls(c, v)), (f && f.style) || tint)} title="${esc(title)}">${this.cfInner(f, esc(text))}</div>`;
         } else {
-          h += `<div ${this.cellAttrs(c)}></div>`;
+          h += `<div ${this.cellAttrs(c, '', tint)}></div>`;
         }
       });
       return h + '</div>';
+    }
+
+    // The row color from the leftmost column with a whole-row rule, as a style; '' when none applies.
+    rowTint(fs) {
+      const f = fs.find(x => x && x.rowFill);
+      return f ? 'background-color:' + f.rowFill + ';' : '';
     }
 
     renderBody(force) {
@@ -1505,7 +1520,12 @@
       const rowH = this.rowH || 26;
       const start = Math.max(0, Math.floor(top / rowH) - OVERSCAN);
       const end = Math.min(total, Math.ceil((top + viewH) / rowH) + OVERSCAN);
-      if (!force && start === this.rStart && end === this.rEnd) return;
+      const firstVis = Math.floor(top / rowH);
+      const repCols = cols.map(c => !c.isNum && !c.virtual && !!this.cfg.hideRepeats[c.key]);
+      const anyRep = repCols.some(Boolean);
+      // With repeated values shown once, the first row on screen always shows its values, so redraw when it changes.
+      if (!force && start === this.rStart && end === this.rEnd && (!anyRep || firstVis === this.rFirst)) return;
+      this.rFirst = firstVis;
       this.rStart = start;
       this.rEnd = end;
       this.body.style.height = total * rowH + 'px';
@@ -1526,12 +1546,28 @@
         return out + esc(v.slice(at));
       };
       const base = this.navPre().length + 1;
+      // A text value is hidden when it matches the row above and every ticked column to its left matches too.
+      // Group and Other rows, and the first row on screen, start a new run.
+      const repMemo = new Map();
+      const repHidden = r => {
+        if (!anyRep || r <= 0 || r >= total || r === firstVis) return null;
+        if (repMemo.has(r)) return repMemo.get(r);
+        const d = disp[r], p = disp[r - 1];
+        let out = null;
+        if (typeof d !== 'object' && typeof p !== 'object') {
+          let chain = true;
+          out = cols.map((c, j) => { if (!repCols[j]) return false; chain = chain && fmts[j][d] === fmts[j][p]; return chain; });
+        }
+        repMemo.set(r, out);
+        return out;
+      };
       let h = '';
       for (let r = start; r < end; r++) {
         const d = disp[r];
         if (typeof d === 'object') {
           const open = d.isOther ? this.otherOpen.has(d.key) : !this.isCollapsed(d);
-          h += `<div class="tp-row tp-grp l${d.level}${d.isOther ? ' tp-other' : ''}" role="row" aria-rowindex="${base + r}" data-r="${r}">`;
+          const gTint = this.rowTint(cols.map(c => this.hasTotal(c) && c.key !== d.colKey ? this.cellFormat(c, d.totals[c.key], true) : null));
+          h += `<div class="tp-row tp-grp l${d.level}${d.isOther ? ' tp-other' : ''}${gTint ? ' rowcf' : ''}" role="row" aria-rowindex="${base + r}" data-r="${r}"${gTint ? ` style="${gTint}"` : ''}>`;
           cols.forEach((c, j) => {
             if (c.key === d.colKey) h += `<div ${this.cellAttrs(c)} aria-expanded="${open}" data-c="${j}"><span class="tp-caret" aria-hidden="true">${open ? '▾' : '▸'}</span>${esc(d.label)} <span class="tp-cnt">(${d.rows.length.toLocaleString()})</span></div>`;
             else if (this.hasTotal(c)) {
@@ -1545,16 +1581,22 @@
           continue;
         }
         const sel = st.tuple[d] != null && this.selected.has(st.tuple[d]);
-        h += `<div class="tp-row${sel ? ' sel' : ''}${r % 2 ? ' odd' : ''}" role="row" aria-rowindex="${base + r}"${sel ? ' aria-selected="true"' : ''} data-r="${r}">`;
+        const fs = cols.map((c, j) => cfCols[j] ? this.cellFormat(c, c.isNum ? st.raw[c.key][d] : fmts[j][d], false) : null);
+        const tint = this.rowTint(fs);
+        const hid = repHidden(r), nextHid = repHidden(r + 1);
+        h += `<div class="tp-row${sel ? ' sel' : ''}${r % 2 ? ' odd' : ''}${tint ? ' rowcf' : ''}" role="row" aria-rowindex="${base + r}"${sel ? ' aria-selected="true"' : ''} data-r="${r}"${tint ? ` style="${tint}"` : ''}>`;
         for (let j = 0; j < cols.length; j++) {
           const v = fmts[j][d];
           const inRange = rg && r >= rg.r0 && r <= rg.r1 && j >= rg.c0 && j <= rg.c1;
-          const f = cfCols[j] ? this.cellFormat(cols[j], cols[j].isNum ? st.raw[cols[j].key][d] : v, false) : null;
+          const f = fs[j];
           let inner = v == null ? nulls[j] : this.cfInner(f, mark(j, v));
           const lk = links[j];
           const url = lk && this.safeUrl(lk.urls[d]);
           if (url && (v != null || lk.label)) inner = `<a class="tp-link" tabindex="-1" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(url)}">${mark(j, lk.label || v)}</a>`;
-          h += `<div ${this.cellAttrs(cols[j], (v == null ? 'nul' : '') + (inRange ? ' rg' : '') + (f ? ' cf' : '') + (reds[j] ? this.negCls(cols[j], st.raw[cols[j].key][d]) : ''), f && f.style)} data-c="${j}">${inner}</div>`;
+          // A repeated value is hidden on screen but still read by screen readers.
+          const rep = hid && hid[j];
+          if (rep) inner = `<span class="tp-sr">${v == null ? nulls[j] : esc(v)}</span>`;
+          h += `<div ${this.cellAttrs(cols[j], (v == null ? 'nul' : '') + (inRange ? ' rg' : '') + (f ? ' cf' : '') + (rep ? ' rep' : '') + (nextHid && nextHid[j] ? ' rpn' : '') + (reds[j] ? this.negCls(cols[j], st.raw[cols[j].key][d]) : ''), f && f.style)} data-c="${j}">${inner}</div>`;
         }
         h += '</div>';
       }
@@ -3254,7 +3296,7 @@
       }
       return {
         sheetName: this.ws.name,
-        columns: cols.map(c => { const o = (!c.virtual && this.cfg.colFormat[c.key]) || {}; return { key: c.key, label: c.label, spec: c.spec, excelFmt: c.excelFmt, totalFmt: R.isCountTotal(c.total) ? '#,##0' : null, width: c.w, isNum: c.isNum, align: o.align || null, bold: !!o.bold }; }),
+        columns: cols.map(c => { const o = (!c.virtual && this.cfg.colFormat[c.key]) || {}; return { key: c.key, label: c.label, spec: c.spec, excelFmt: c.excelFmt, totalFmt: R.isCountTotal(c.total) ? '#,##0' : null, hideRepeats: !c.isNum && !c.virtual && !!this.cfg.hideRepeats[c.key], width: c.w, isNum: c.isNum, align: o.align || null, bold: !!o.bold }; }),
         style: this.cfg.style,
         rows,
         value,
