@@ -35,7 +35,8 @@ A fast table for Tableau worksheets, with correct totals for ratio columns, head
 - Ratio columns total as a ratio of the summed parts, not a sum of ratios. Divide by zero gives a blank
 - Weighted averages (opt-in, Format → Display → "Let viewers total a column as a weighted average"): a column menu's "Total as weighted average…" totals that column as Σ(value × weight) ÷ Σ(weight) using a chosen number column, for example Discount weighted by Sales. A rule of thumb: weight by whatever the number is "per". The choice is saved with each person's layout (an author's choice is the starting point for viewers), the header shows a small "wtd" mark, and the tooltip names the weight. Weights that add up to zero or less leave the total blank
 - Totals and subtotals follow the table's own filters
-- Totals come from rules imported into each workbook (see below), then per-column overrides: Auto, Sum, Average, Min, Max, Ratio (A ÷ B × multiplier) or None
+- Totals come from rules imported into each workbook (see below), then per-column overrides: Auto, Sum, Average, Min, Max, Median, Count, Distinct count, Ratio (A ÷ B × multiplier) or None
+- Text columns can total too, as Count (rows with a value) or Distinct count (different values), for example 793 customers under Customer Name. Counts show as whole numbers in any column, on totals, subtotals and in Excel. "Total" moves to the first text column that isn't showing a count
 
 **Conditional formatting** (Format → Formatting)
 - Thresholds: good / watch / bad bands for any number column, with "higher is better" or "lower is better". Cut-off values can be fixed or come from a parameter, so a goal set on the dashboard recolors the table live
@@ -43,7 +44,7 @@ A fast table for Tableau worksheets, with correct totals for ratio columns, head
 - Data bars: a bar behind each number, sized to the largest value on screen
 - Colors by value (text columns, opt-in): list values and pick a color for each, for example "Late" in red, "On time" in green and "Pending" in gray (Superstore's Ship Mode or Segment work the same way). It matches the whole value shown, ignoring capitals, and colors either the background or the text. The value itself is the label, so the meaning never depends on color alone
 - Accessible by design: the colors are colorblind-safe (checked under protan, deutan and tritan simulation), text contrast stays above 5:1, and thresholds also show ✓ ! ✕ symbols plus screen-reader text, so meaning never depends on color alone
-- Totals and subtotals stay plain unless turned on per column. Formatting recalculates with filters
+- Totals and subtotals stay plain unless turned on per column. Thresholds can also color totals and subtotals only, leaving the rows plain. Formatting recalculates with filters
 - Viewers who find it distracting can choose Hide formatting from a column's menu. Like other viewer changes, it's saved in their own browser and undone by Reset, and their downloads match what they see
 - Excel keeps the colors and symbols (the cells stay real numbers), and data bars become Excel's own data bars
 
@@ -108,7 +109,7 @@ This example uses fields from Tableau's Superstore sample data, where `Orders` i
 - If a name fits more than one number column (for example `SUM(Sales)` and `AVG(Sales)` both show as Sales), the one SUM among them is used; otherwise the total is left blank until you choose its fields in Format. Naming the full field (`AVG(Sales)`) always picks that one
 - The first matching rule wins, so put exceptions above general rules
 - Both parts of a ratio must be on the Detail shelf. They can be hidden in the table and still feed the total. If one is missing, the total is blank and Format shows why
-- `type` can be `sum`, `avg`, `min`, `max`, `ratio` or `none`
+- `type` can be `sum`, `avg`, `min`, `max`, `median`, `count`, `countd` (distinct count), `ratio` or `none`. Text columns only take `count` and `countd`
 - A column whose header follows a parameter matches rules on the header it shows first, then on its field name. If "Column 1" shows Profit Ratio, it totals as Profit ÷ Sales, and when the parameter switches it to Discount, it averages. A ratio part can also be a column whose header shows that name
 - A rule can add an optional `format`, which the column uses alongside its total: `{ "when": { "equals": "Profit Ratio" }, "total": { ... }, "format": { "kind": "percent", "dec": 1 } }`. Keys are `kind` (`number`, `currency`, `percent`), `dec` (0 to 20), `units` (`none`, `K`, `M`, `B`, `auto`) and `neg` (`minus`, `parens`, `red`, `redparens`). Anything set for the column in Format wins over the rule. This is most useful for parameter-driven columns, where one column shows different fields
 
@@ -121,6 +122,16 @@ Drag fields onto **Detail** in the order you want the columns. Fields that are o
 To swap an existing table viz extension for this one, duplicate the worksheet and change the Marks card type on the copy. Detail-shelf fields carry over; column widths, order and names need setting again.
 
 On Tableau Cloud, a site admin must add the extension's address to the site's allowed extensions.
+
+### Hosting your own copy
+
+Some organizations don't allow extensions that load from outside their network, for example on Tableau Server behind a firewall. Totals Table is a set of static files with no server code, and it makes no network calls of its own: everything it needs, including the Excel library, loads from its own folder, and data never leaves Tableau and the viewer's browser. To host it yourself:
+
+1. Copy `index.html`, `format.html`, `icon.png` and the `src`, `css` and `lib` folders to any web server your Tableau users can reach. Tableau requires HTTPS for extensions (except on `localhost`).
+2. Make a copy of `TotalsTable.trex` and change its `<url>` to the address of your `index.html`, for example `https://intranet.example.com/totals-table/index.html`.
+3. Add that address to the allowed extensions on Tableau Server or Tableau Cloud, and use your `.trex` when adding the extension.
+
+Your copy only changes when you copy newer files to it. The version shows in the info icon, and CHANGELOG.md lists what changed.
 
 ## Status
 

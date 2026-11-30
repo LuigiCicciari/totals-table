@@ -87,6 +87,8 @@
       const v = tot[c.key];
       return v == null || !isFinite(v) ? null : v;
     });
+    // Count totals are whole numbers, even in a currency or percent column.
+    const countFormats = row => cols.forEach((c, k) => { if (c.totalFmt && typeof row.getCell(k + 1).value === 'number') row.getCell(k + 1).numFmt = c.totalFmt; });
     // Header, totals and subtotal colors and boldness follow the table's style settings.
     const st = snap.style || {};
     const argbOf = hex => 'FF' + String(hex).replace('#', '').toUpperCase();
@@ -153,7 +155,7 @@
       }
     }
     styleRow(ws.addRow(cols.map(c => cleanText(c.label))), 'header');
-    if (top) { const totVals = totalsValues(snap.totals, 'Total'); const tr = ws.addRow(totVals); styleRow(tr, 'totals'); applyFormat(tr, totVals, true); }
+    if (top) { const totVals = totalsValues(snap.totals, 'Total'); const tr = ws.addRow(totVals); styleRow(tr, 'totals'); applyFormat(tr, totVals, true); countFormats(tr); }
     const firstData = ws.rowCount + 1;
     const dataRows = [];
     for (const r of snap.rows) {
@@ -163,6 +165,7 @@
         const gr = ws.addRow(gv);
         styleRow(gr, 'group');
         applyFormat(gr, gv, true);
+        countFormats(gr);
         if (r.level) gr.outlineLevel = r.level;
         if (r.hidden) gr.hidden = true;
       } else {
@@ -179,7 +182,7 @@
       }
     }
     const lastData = ws.rowCount;
-    if (bottom) { const totVals = totalsValues(snap.totals, 'Total'); const tr = ws.addRow(totVals); styleRow(tr, 'totals'); applyFormat(tr, totVals, true); }
+    if (bottom) { const totVals = totalsValues(snap.totals, 'Total'); const tr = ws.addRow(totVals); styleRow(tr, 'totals'); applyFormat(tr, totVals, true); countFormats(tr); }
     // Column alignment overrides, below the (centered) group header row, including a bottom totals row.
     cols.forEach((c, k) => {
       if (!c.align) return;

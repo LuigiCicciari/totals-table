@@ -81,8 +81,8 @@
   function rulesDoc() { return cfg.rules && cfg.rules.doc; }
 
   function resolvesHtml(c) {
-    if (!c.isNum) return '<span class="src">Text column, no total</span>';
     const t = R.resolveTotal(c, cols, rulesDoc(), cfg.totalOverrides[c.key]);
+    if (!c.isNum && t.type === 'none') return '<span class="src">No total</span>';
     const src = t.source === 'override' ? 'set here' : t.source === 'rule' ? t.label : 'default';
     const named = cols.map(x => ({ key: x.key, name: pickName(x) }));
     return esc(R.describeTotal(t, named)) + ' <span class="src">(' + esc(src) + ')</span>' + (t.problem || t.note ? '<div class="prob">' + esc(t.problem || t.note) + '</div>' : '');
@@ -125,10 +125,10 @@
       const autoParam = R.matchParam(c.name, params, picked);
       const o = cfg.totalOverrides[c.key] || { type: 'auto' };
       const totalCell = c.isNum
-        ? `<select data-i="${i}" data-k="total">${R.TOTAL_TYPES.map(t => `<option value="${t}"${o.type === t ? ' selected' : ''}>${{ auto: 'Auto', sum: 'Sum', avg: 'Average', min: 'Minimum', max: 'Maximum', ratio: 'Ratio (A ÷ B)', none: 'None' }[t]}</option>`).join('')}</select>` +
+        ? `<select data-i="${i}" data-k="total">${R.TOTAL_TYPES.map(t => `<option value="${t}"${o.type === t ? ' selected' : ''}>${{ auto: 'Auto', sum: 'Sum', avg: 'Average', min: 'Minimum', max: 'Maximum', median: 'Median', count: 'Count', countd: 'Distinct count', ratio: 'Ratio (A ÷ B)', none: 'None' }[t]}</option>`).join('')}</select>` +
           (o.type === 'ratio' ? `<div class="ratio"><select data-i="${i}" data-k="numKey" aria-label="Numerator">${numOptions(o.numKey)}</select> ÷ <select data-i="${i}" data-k="denKey" aria-label="Denominator">${numOptions(o.denKey)}</select> × <input type="text" data-i="${i}" data-k="multiplier" value="${esc(o.multiplier || 1)}" aria-label="Multiplier"></div>` : '')
-        : '<span class="muted">—</span>';
-      const totalBlock = c.isNum ? totalCell + `<div class="resolves" id="res-${i}">${resolvesHtml(c)}</div>` : totalCell;
+        : `<select data-i="${i}" data-k="total" aria-label="Total for ${esc(c.name)}">${['auto', 'count', 'countd'].map(t => `<option value="${t}"${o.type === t ? ' selected' : ''}>${{ auto: 'Auto', count: 'Count', countd: 'Distinct count' }[t]}</option>`).join('')}</select>`;
+      const totalBlock = totalCell + `<div class="resolves" id="res-${i}">${resolvesHtml(c)}</div>`;
       return `<tr>
         <td class="name" title="${esc(c.key)}">${esc(c.name)}</td>
         <td><input type="text" data-i="${i}" data-k="label" value="${esc(labels[c.key] || '')}" placeholder="${esc(autoParam ? 'Parameter value' : c.name)}" aria-label="Header for ${esc(c.name)}">` +
@@ -248,7 +248,11 @@
         <label>${lower ? '✕ above' : '✓ at or above'} ${cutInputs(i, 'high', r.high)}</label>
         <label>Color the <select data-i="${i}" data-k="target"><option value="bg"${r.target !== 'text' ? ' selected' : ''}>background</option><option value="text"${r.target === 'text' ? ' selected' : ''}>text</option></select></label>
         <label><input type="checkbox" data-i="${i}" data-k="symbols"${r.symbols !== false ? ' checked' : ''}> Show ✓ ! ✕ symbols</label>
-        ${totals}
+        <label>Apply to <select data-i="${i}" data-k="totalsMode" aria-label="Rows to color">
+          <option value="body"${!r.totals ? ' selected' : ''}>rows only</option>
+          <option value="both"${r.totals && !r.totalsOnly ? ' selected' : ''}>rows, totals and subtotals</option>
+          <option value="only"${r.totalsOnly ? ' selected' : ''}>totals and subtotals only</option>
+        </select></label>
       </div><div class="hint">With one value, only that side is colored (useful for flagging just the problems). With both, values in between get ! Watch. Values are in the units shown, so 5 means 5% on a percent column.</div>`;
   }
 
@@ -315,12 +319,14 @@
     if (k === 'type') {
       if (!el.value) { delete cfg.cf[c.key]; renderFormatting(); return; }
       r.type = el.value;
+      delete r.totalsOnly;
       if (el.value === 'values') { cfg.cf[c.key] = { type: 'values', values: [{ v: '', color: 'red' }] }; renderFormatting(); return; }
       if (!r.better) r.better = 'higher';
       rerender = true;
     } else if (k === 'better') { r.better = el.value; rerender = true; }
     else if (k === 'target') r.target = el.value;
     else if (k === 'symbols' || k === 'totals') r[k] = el.checked;
+    else if (k === 'totalsMode') { r.totals = el.value !== 'body'; if (el.value === 'only') r.totalsOnly = true; else delete r.totalsOnly; }
     else if (/^(low|high)(Value|Param)$/.test(k)) {
       const which = k.startsWith('low') ? 'low' : 'high';
       const d = Object.assign({}, r[which]);
@@ -449,7 +455,7 @@
     const w = r.when;
     const cond = w.equals != null ? 'is "' + w.equals + '"' : w.startsWith != null ? 'starts with "' + w.startsWith + '"' : w.endsWith != null ? 'ends with "' + w.endsWith + '"' : 'contains "' + w.contains + '"';
     const t = r.total;
-    const res = t.type === 'ratio' ? t.numerator + ' ÷ ' + t.denominator + (t.multiplier && t.multiplier !== 1 ? ' × ' + t.multiplier : '') : { sum: 'Sum', avg: 'Average', min: 'Minimum', max: 'Maximum', none: 'No total' }[t.type];
+    const res = t.type === 'ratio' ? t.numerator + ' ÷ ' + t.denominator + (t.multiplier && t.multiplier !== 1 ? ' × ' + t.multiplier : '') : { sum: 'Sum', avg: 'Average', min: 'Minimum', max: 'Maximum', median: 'Median', count: 'Count', countd: 'Distinct count', none: 'No total' }[t.type];
     const f = r.format;
     const fmt = !f ? '' : '; shown as ' + [f.kind, f.dec != null ? f.dec + ' decimals' : '', f.units && f.units !== 'none' ? 'units ' + f.units : '', f.neg ? 'negatives ' + f.neg : ''].filter(Boolean).join(', ');
     return 'If the name ' + cond + ': ' + res + fmt;

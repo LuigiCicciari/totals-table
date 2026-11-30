@@ -12,7 +12,7 @@
   const MAX_LEVELS = 3;
   const NUL = '\u0000null';
   // Semantic version (MAJOR.MINOR.PATCH); see CHANGELOG.md. The ?v= tags in the HTML are only for browser caches.
-  const VERSION = '1.7.3';
+  const VERSION = '1.7.4';
   const calcKey = d => d.kind === 'rank' ? '__rank:' + (d.dir || 'desc') + ':' + d.src : d.kind === 'run' || d.kind === 'pgrp' ? '__' + d.kind + ':' + d.src : '__' + d.kind + ':' + d.src + '|' + d.other;
 
   function defaults() {
@@ -114,6 +114,7 @@
     word: { bad: 'Below target', warn: 'Watch', good: 'On target' },
     bar: '#A9CDEB'
   };
+  const COUNT_SPEC = { cur: '', pct: false, dec: 0, group: true, scale: '', neg: 'minus' };
   // Colors for text values (for example Late in red). Tints keep the table's text readable; text colors read on white.
   const TEXT_COLORS = {
     red: { bg: '#F6CDB6', text: '#9E2A2B' },
@@ -927,13 +928,20 @@
     computeTotals(cols, idx) {
       const out = {};
       for (const c of cols) {
-        if (!c.isNum) continue;
+        if (!c.isNum && c.virtual) continue;
         c.total = this.totalSpec(c);
-        out[c.key] = this.totalOf(c, idx);
+        if (c.isNum || R.isCountTotal(c.total)) out[c.key] = this.totalOf(c, idx);
       }
-      out.__label = (cols.find(c => !c.isNum) || {}).key || null;
+      // "Total" goes in the first text column that isn't showing a count.
+      out.__label = (cols.find(c => !c.isNum && !R.isCountTotal(c.total)) || {}).key || null;
       return out;
     }
+
+    // Columns that show a value on total and subtotal rows: number columns, and text columns set to count.
+    hasTotal(c) { return c.isNum || R.isCountTotal(c.total); }
+
+    // Counts are whole numbers, whatever the column's own format.
+    totText(c, v) { return R.formatNumber(v, R.isCountTotal(c.total) ? COUNT_SPEC : c.spec); }
 
     // Difference columns total from their two columns' own totals, so ratio columns compare correctly.
     totalOf(c, rows, parentRows) {
@@ -949,7 +957,7 @@
         if (A == null || B == null) return null;
         return t.mode === 'diff' ? A - B : B ? (A - B) / B : null;
       }
-      return R.computeTotal(t, c.key, rows, k => this.store.raw[k]);
+      return R.computeTotal(t, c.key, rows, k => this.store.raw[k], c.isNum ? null : k => this.store.fmt[k]);
     }
 
     // Builds up to three nested subtotal levels. Group keys are paths, so the same city under two states
@@ -986,7 +994,7 @@
         const list = Array.from(map.values());
         for (const g of list) {
           g.totals = {};
-          for (const c of cols) if (c.isNum) g.totals[c.key] = this.totalOf(c, g.rows, rows);
+          for (const c of cols) if (this.hasTotal(c)) g.totals[c.key] = this.totalOf(c, g.rows, rows);
           if (level + 1 < gcs.length) g.children = build(g.rows, level + 1, g.key + '\u0001');
           else g.top = this.topFor(g.rows, g.key, level + 1, cols);
         }
@@ -1055,7 +1063,7 @@
       const { shown, other } = this.topSplit(rows, t);
       if (!other.length) return { shown, node: null };
       const node = { type: 'group', isOther: true, key: '\u0002other\u0001' + key, label: 'Other', rows: other, level, colKey: this.otherLabelKey(cols), totals: {} };
-      for (const c of cols) if (c.isNum) node.totals[c.key] = this.totalOf(c, other, rows);
+      for (const c of cols) if (this.hasTotal(c)) node.totals[c.key] = this.totalOf(c, other, rows);
       return { shown, node };
     }
 
@@ -1316,6 +1324,8 @@
       const rule = this.cfg.cf[c.key];
       if (!rule || !rule.type || v == null || v !== v) return null;
       if ((this.layout.cfOff || []).includes(c.key)) return null;
+      if (isTotal && R.isCountTotal(c.total)) return null;
+      if (!isTotal && rule.totalsOnly) return null;
       if (rule.type === 'values') {
         if (c.isNum || isTotal) return null;
         const s = String(v).trim().toLowerCase();
@@ -1362,6 +1372,7 @@
       if ((this.layout.cfOff || []).includes(c.key)) return '\nFormatting: hidden (column menu → Show formatting)';
       if (r.type === 'bars') return '\nFormatting: data bars';
       if (r.type === 'values') return '\nFormatting: colors by value';
+      if (r.totalsOnly) return '\nFormatting: thresholds on totals and subtotals only';
       if (r.type === 'scale') return '\nFormatting: color scale' + (r.better === 'none' ? '' : r.better === 'lower' ? ', lower is better' : ', higher is better');
       const name = d => {
         if (d && d.param) {
@@ -1378,7 +1389,7 @@
 
     // How a number column totals, in words, for the header tooltip. Plain sums say nothing.
     formulaLine(c) {
-      const t = c.isNum && c.total;
+      const t = this.hasTotal(c) && c.total;
       if (!t) return '';
       if (c.vkind === 'pct') return 'Share of the filtered total';
       if (c.vkind === 'pgrp' || t.type === 'wavg') return t.text;
@@ -1386,7 +1397,9 @@
       if (t.problem && !this.authoring) return '';
       const problem = t.problem ? ' (total blank: ' + t.problem + ')' : '';
       if (t.type === 'ratio' || t.type === 'diff') return t.text + problem;
-      if (t.type === 'avg' || t.type === 'min' || t.type === 'max') return 'Totals as the ' + { avg: 'average', min: 'minimum', max: 'maximum' }[t.type];
+      if (t.type === 'avg' || t.type === 'min' || t.type === 'max' || t.type === 'median') return 'Totals as the ' + { avg: 'average', min: 'minimum', max: 'maximum', median: 'median' }[t.type];
+      if (t.type === 'count') return 'Totals as the number of rows with a value';
+      if (t.type === 'countd') return 'Totals as the number of different values';
       if (t.type === 'none') return 'No total';
       return '';
     }
@@ -1469,9 +1482,9 @@
       cols.forEach(c => {
         if (c.key === tot.__label || (!tot.__label && c === cols[0] && !c.isNum)) {
           h += `<div ${this.cellAttrs(c)}>${esc(label)}</div>`;
-        } else if (c.isNum) {
+        } else if (this.hasTotal(c)) {
           const v = tot[c.key];
-          const text = loading ? '…' : v == null ? '' : R.formatNumber(v, c.spec);
+          const text = loading ? '…' : v == null ? '' : (!tot.__label && c === cols[0] ? label + ' · ' : '') + this.totText(c, v);
           // Which rule produced a total, and why one is blank, are author notes.
           const title = !c.total ? '' : !this.authoring ? (c.total.problem ? '' : c.total.text)
             : c.total.text + (c.total.problem ? ': ' + c.total.problem : '') + (c.total.note ? '. ' + c.total.note : '') + (c.total.source === 'override' ? ' (set for this column)' : c.total.source === 'rule' ? ' (' + c.total.label + ')' : '');
@@ -1521,10 +1534,10 @@
           h += `<div class="tp-row tp-grp l${d.level}${d.isOther ? ' tp-other' : ''}" role="row" aria-rowindex="${base + r}" data-r="${r}">`;
           cols.forEach((c, j) => {
             if (c.key === d.colKey) h += `<div ${this.cellAttrs(c)} aria-expanded="${open}" data-c="${j}"><span class="tp-caret" aria-hidden="true">${open ? '▾' : '▸'}</span>${esc(d.label)} <span class="tp-cnt">(${d.rows.length.toLocaleString()})</span></div>`;
-            else if (c.isNum) {
+            else if (this.hasTotal(c)) {
               const gv = d.totals[c.key];
               const f = this.cellFormat(c, gv, true);
-              h += `<div ${this.cellAttrs(c, (f ? 'cf' : '') + this.negCls(c, gv), f && f.style)} data-c="${j}">${this.cfInner(f, esc(gv == null ? '' : R.formatNumber(gv, c.spec)))}</div>`;
+              h += `<div ${this.cellAttrs(c, (f ? 'cf' : '') + this.negCls(c, gv), f && f.style)} data-c="${j}">${this.cfInner(f, esc(gv == null ? '' : this.totText(c, gv)))}</div>`;
             }
             else h += `<div ${this.cellAttrs(c)} data-c="${j}"></div>`;
           });
@@ -1795,11 +1808,11 @@
       for (let k = 0; k < rows.length && k < 5000; k++) { const v = this.shownText(c, rows[k]); w = Math.max(w, width(v == null ? this.nullFor(c) : v)); }
       ctx.font = fontOf(this.el, 700);
       const tot = this.view.totals && this.view.totals[c.key];
-      if (tot != null) w = Math.max(w, width(R.formatNumber(tot, c.spec)));
+      if (tot != null) w = Math.max(w, width(this.totText(c, tot)));
       for (const d of this.view.disp) {
         if (typeof d !== 'object') continue;
         if (d.colKey === c.key) w = Math.max(w, 14 + width(d.label + ' (' + d.rows.length.toLocaleString() + ')'));
-        else if (c.isNum && d.totals[c.key] != null) w = Math.max(w, width(R.formatNumber(d.totals[c.key], c.spec)));
+        else if (this.hasTotal(c) && d.totals[c.key] != null) w = Math.max(w, width(this.totText(c, d.totals[c.key])));
       }
       const hc = this.head.querySelector(`.tp-h[data-i="${i}"]`), hl = hc && hc.querySelector('.tp-hl');
       // The label stretches to fill the header, so its text is measured rather than the element.
@@ -2293,7 +2306,7 @@
           const vals = [];
           for (let j = c0; j <= c1; j++) {
             const c = cols[j];
-            const v = c.key === d.colKey ? d.label + (d.isOther ? ' (' + d.rows.length + ')' : '') : c.isNum && d.totals[c.key] != null ? R.formatNumber(d.totals[c.key], c.spec) : '';
+            const v = c.key === d.colKey ? d.label + (d.isOther ? ' (' + d.rows.length + ')' : '') : this.hasTotal(c) && d.totals[c.key] != null ? this.totText(c, d.totals[c.key]) : '';
             const t = String(v).replace(/[\t\r\n]+/g, ' ');
             vals.push(c.key === d.colKey ? safe(t) : t);
           }
@@ -2896,7 +2909,7 @@
           lines.push(['Average', f(sum / vals.length)], ['Median', f(med)],
             ['Min', f(raw[lo]) + rowName(lo)], ['Max', f(raw[hi]) + rowName(hi)]);
           const t = this.view.totals[c.key];
-          if (c.total && t != null) lines.push(['Table total', f(t) + ' (' + c.total.text + ')']);
+          if (c.total && t != null) lines.push(['Table total', this.totText(c, t) + ' (' + c.total.text + ')']);
         }
       } else if (c.isDate || st.dates[c.key]) {
         const arr = c.isDate ? st.raw[c.key] : st.dates[c.key];
@@ -3241,7 +3254,7 @@
       }
       return {
         sheetName: this.ws.name,
-        columns: cols.map(c => { const o = (!c.virtual && this.cfg.colFormat[c.key]) || {}; return { key: c.key, label: c.label, spec: c.spec, excelFmt: c.excelFmt, width: c.w, isNum: c.isNum, align: o.align || null, bold: !!o.bold }; }),
+        columns: cols.map(c => { const o = (!c.virtual && this.cfg.colFormat[c.key]) || {}; return { key: c.key, label: c.label, spec: c.spec, excelFmt: c.excelFmt, totalFmt: R.isCountTotal(c.total) ? '#,##0' : null, width: c.w, isNum: c.isNum, align: o.align || null, bold: !!o.bold }; }),
         style: this.cfg.style,
         rows,
         value,

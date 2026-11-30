@@ -4,7 +4,10 @@
 })(this, function () {
   'use strict';
 
-  const TOTAL_TYPES = ['auto', 'sum', 'avg', 'min', 'max', 'ratio', 'none'];
+  const TOTAL_TYPES = ['auto', 'sum', 'avg', 'min', 'max', 'median', 'count', 'countd', 'ratio', 'none'];
+  // Counts can total text columns too ("87 customers"); they are whole numbers whatever the column's format.
+  const COUNT_TYPES = ['count', 'countd'];
+  function isCountTotal(t) { return !!t && COUNT_TYPES.includes(t.type); }
 
   // "AGG(Profit Ratio)" -> "Profit Ratio"; plain names pass through. Only Tableau's own aggregation and date
   // prefixes are removed, so a field named "Profit(Adj)" keeps its name.
@@ -135,7 +138,12 @@
 
   // Works out how one column totals: per-column override first, then the first matching rule, then the default.
   function resolveTotal(col, columns, rulesDoc, override) {
-    if (!col.isNum) return { type: 'none', source: 'text' };
+    if (!col.isNum) {
+      if (override && COUNT_TYPES.includes(override.type)) return { type: override.type, source: 'override' };
+      const hit = findRule(col, (rulesDoc && rulesDoc.rules) || []);
+      if (hit && COUNT_TYPES.includes(hit.rule.total.type)) return { type: hit.rule.total.type, source: 'rule', label: 'Rule ' + (hit.i + 1) };
+      return { type: 'none', source: 'text' };
+    }
     // Ratio parts named in a rule only match number columns. Columns picked in Format are used exactly as picked,
     // since two columns can share a name (SUM(Sales) and AVG(Sales) both show as Sales).
     const nums = columns.filter(c => c.isNum);
@@ -192,6 +200,9 @@
       case 'avg': return 'Average';
       case 'min': return 'Minimum';
       case 'max': return 'Maximum';
+      case 'median': return 'Median';
+      case 'count': return 'Count';
+      case 'countd': return 'Distinct count';
       case 'none': return 'No total';
       case 'wavg': return 'Average weighted by ' + nameOf(t.weightKey);
       case 'ratio': {
@@ -203,8 +214,28 @@
   }
 
   // raw(key) returns the column's numeric array (NaN for nulls); idx is the list of row indices to total.
-  function computeTotal(t, colKey, idx, raw) {
+  // text(key), when given, returns the shown values, which counts use for text columns.
+  function computeTotal(t, colKey, idx, raw, text) {
     if (!t || t.type === 'none') return null;
+    if (COUNT_TYPES.includes(t.type)) {
+      const shown = text ? text(colKey) : null;
+      const v = raw(colKey);
+      const isNum = !shown;
+      const has = isNum ? i => typeof v[i] === 'number' && v[i] === v[i] : i => shown[i] != null && shown[i] !== '';
+      if (t.type === 'count') { let n = 0; for (let k = 0; k < idx.length; k++) if (has(idx[k])) n++; return n; }
+      const seen = new Set();
+      for (let k = 0; k < idx.length; k++) { const i = idx[k]; if (has(i)) seen.add(isNum ? v[i] : shown[i]); }
+      return seen.size;
+    }
+    if (t.type === 'median') {
+      const v = raw(colKey);
+      const vals = [];
+      for (let k = 0; k < idx.length; k++) { const x = v[idx[k]]; if (x === x) vals.push(x); }
+      if (!vals.length) return null;
+      vals.sort((a, b) => a - b);
+      const m = vals.length >> 1;
+      return vals.length % 2 ? vals[m] : (vals[m - 1] + vals[m]) / 2;
+    }
     if (t.type === 'ratio') {
       if (!t.numKey || !t.denKey) return null;
       const a = raw(t.numKey), b = raw(t.denKey);
@@ -357,6 +388,7 @@
 
   return {
     TOTAL_TYPES,
+    isCountTotal,
     normName,
     findColumn,
     matchParam,

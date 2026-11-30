@@ -2,6 +2,16 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.7.4 (2026-11-30)
+
+**Added** (opt-in; nothing changes until an author picks these)
+- Median, Count and Distinct count totals. Pick them per column in Format → Columns & totals, or in a rules file (`median`, `count`, `countd`). They work on totals, subtotals and Other rows, and in Excel.
+- Text columns can total as Count or Distinct count, for example the number of different customers. Counts always show as whole numbers, even in a currency column. "Total" moves to the first text column that isn't showing a count.
+- Thresholds can color totals and subtotals only: Format → Formatting → "Apply to" now offers rows only, rows plus totals and subtotals, or totals and subtotals only.
+- README section on hosting your own copy, for organizations that don't allow extensions from outside their network.
+
+Distinct count and median look at every row of each group, so on 40,000 rows with subtotals a full redraw took about 113 ms instead of 76 ms in testing. Plain totals are unchanged.
+
 ## 1.7.3 (2026-11-30)
 
 **Added** (all opt-in; nothing changes until an author turns them on)
