@@ -2,10 +2,45 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
-## 1.7.5 (2026-12-01)
+## 1.7.6 (2026-11-30)
+
+From a full review of 1.7.5. Nothing new to turn on.
+
+**Fixed**
+- Show repeated values once: the first row on screen now always shows its values. Before, the row counted as "first" was the one hidden behind the header, so the top row could be blank.
+- Show repeated values once: a value only hides when every text column to its left also repeats, ticked or not, so a State no longer hides across a Region change. A cell with a different link address is never hidden, and Excel compares link addresses too.
+- Hidden repeated cells no longer keep their colors-by-value background, and keyboard focus on one shows its value.
+- A cell range selected by dragging or Shift+arrows is cleared when Search or a filter box changes the rows, so copy and Keep only never act on other rows.
+- Count totals: a count in the first column shows as "Total · 793" instead of being replaced by "Total"; a table whose only totals are counts now shows its totals row; Excel leaves out an empty totals row on tables without totals, and keeps the "Total" label in the first cell's number format when there's no plain text column.
+- The Top N "Other" label no longer covers a count total.
+- A difference between two count columns totals as a whole number.
+- The column menu shows the total for text columns that count.
+- The sort announcement and the Download info tab no longer name a sort or subtotal on a hidden column, and never read "(none)".
+- Ratio rules: when two parameter-driven columns both show a part's name (for example "Sales"), the total is left blank with a note instead of silently using the first. A field's exact name now comes before a plural match, and a header showing the exact name comes before a plural field.
+- The Format dialog sees what each parameter-driven header shows, so its "resolves to" text matches the table.
+- A rules file can use median, count or countd as its default.
+- The totals row keeps a whole-row tint behind cells that have text colors or data bars.
+- Excel no longer applies a leftover threshold to a text column.
+- A viewer who renames or resizes a column saves only that change, so later author renames still reach them.
+- A shared layout that follows the author's update also takes the author's saved column settings, so it isn't marked "(edited)".
+- Search highlighting is skipped for the rare text whose lowercase form changes length, instead of highlighting the wrong letters.
+- Screen readers hear "Off target" (not "Below target") for a bad value, which is right when lower is better.
+- Tinted rows show a hover highlight, and selected tinted rows keep the frozen-column line and range highlight.
+- Excel downloads no longer fail when a sheet name cut to 31 characters ends in an apostrophe, and a "$" in a sheet name no longer garbles the file name.
+- CSV keeps text longer than 32,767 characters.
+- Saved settings are checked more strictly: settings sections take only known keys of the right type, link and group values must be text, and colors by value only accept the listed colors.
+- Number formatting is about 15 times faster. On 40,000 rows with subtotals, a "% of group" column refreshed in 221 ms instead of 1,225 ms in testing, and other computed columns gain too.
+- Dragging a selection redraws only when the range changes.
+- The page no longer logs an error when opened outside Tableau.
+
+**Wording**
+- Format: the viewer layout setting lists everything it controls (subtotals, Top N, calculation columns, hiding formatting, saved layouts), the weighted-average setting says it needs it, the "(none)" setting explains what viewers see when it's off, the Columns help covers Description, repeated values, Hide when and Hidden, and the rules list reads naturally ("1 rule", "Average", "1 decimal").
+- README: viewer options that need "Let viewers change the layout" say so, examples use Superstore values, and accessibility, CSV dates and layout files are described accurately.
+
+## 1.7.5 (2026-11-30)
 
 **Added** (opt-in; nothing changes until an author turns these on)
-- Whole-row colors: thresholds and colors by value have a new "whole row" choice under "Color the". The row is tinted, the cell that set it keeps its ✓ ! ✕ symbol and screen reader word, and the leftmost column wins when several color the same row. "Apply to" works as for cell colors, selected rows stay visibly selected, and Excel fills the same rows.
+- Whole-row colors: thresholds and colors by value have a new "whole row" choice under "Color the". The row is tinted, the cell that set it keeps its ✓ ! ✕ symbol and screen reader word, and the leftmost column wins when several color the same row. For thresholds, "Apply to" works as for cell colors (colors by value color rows only), selected rows stay visibly selected, and Excel fills the same rows.
 - Show repeated values once: a checkbox per text column in Format → Columns & totals. A value hides when it matches the row above and every ticked column to its left also matches; group rows start a new block, and the first row on screen always shows its values. Screen readers, copy, Keep only and Exclude still use every value. Excel matches the screen with the repeats blank and leaves its filter buttons off, as it does for subtotals. CSV keeps every value.
 
 In testing on 40,000 rows with both on, a full redraw took 127 ms instead of 124 ms, and a scroll step 5.8 ms instead of 4.5 ms.
@@ -25,7 +60,7 @@ Distinct count and median look at every row of each group, so on 40,000 rows wit
 **Added** (all opt-in; nothing changes until an author turns them on)
 - Column descriptions: Format → Columns & totals has a Description box under each header name. The note shows in the header tooltip and is read by screen readers.
 - Colors by value for text columns: Format → Formatting lists text columns with a "Colors by value" style. Pick values and a color for each (red, amber, green, blue, purple or gray), and choose whether to color the background or the text. Matching ignores capitals and uses the whole value shown. Excel downloads keep the colors, and viewers can hide them from the column menu like other formatting.
-- "Download info" tab in Excel: Format → Download → "Add a Download info tab". Each Excel file then lists the sheet, download time, layout, rows shown, table filters, search, Keep only and Exclude, top or bottom N, sort and subtotals, by column header. Dashboard filters set in Tableau are not listed, since they are already applied to the data.
+- "Download info" tab in Excel: Format → Download → Add a "Download info" tab to Excel files. Each Excel file then lists the sheet, download time, layout, rows shown, table filters, search, Keep only and Exclude, top or bottom N, sort and subtotals, by column header. Dashboard filters set in Tableau are not listed, since they are already applied to the data.
 
 ## 1.7.2 (2026-11-23)
 
@@ -36,6 +71,8 @@ Distinct count and median look at every row of each group, so on 40,000 rows wit
 - Authors see a warning when a table's settings pass 1 MB, and a failed save says so too. Tableau doesn't publish a size limit for extension settings, and typical tables use a few KB, so this is a safety net.
 
 **Changed**
+- A ratio part named in a rule can now be a parameter-driven column whose header shows that name, so a ratio total that was blank because the part wasn't on the Detail shelf may now show a value. Set the column's total in Format to choose the parts.
+- Columns already totaling as a weighted average now show the small "wtd" mark in the header.
 - A rule written for a field's name now also applies to a parameter-driven column showing that name. Workbooks that relied on such a column summing will total by the rule instead. Set the column's total in Format to keep a sum.
 
 ## 1.7.1 (2026-11-20)

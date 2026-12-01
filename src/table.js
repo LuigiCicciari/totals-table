@@ -12,7 +12,7 @@
   const MAX_LEVELS = 3;
   const NUL = '\u0000null';
   // Semantic version (MAJOR.MINOR.PATCH); see CHANGELOG.md. The ?v= tags in the HTML are only for browser caches.
-  const VERSION = '1.7.5';
+  const VERSION = '1.7.6';
   const calcKey = d => d.kind === 'rank' ? '__rank:' + (d.dir || 'desc') + ':' + d.src : d.kind === 'run' || d.kind === 'pgrp' ? '__' + d.kind + ':' + d.src : '__' + d.kind + ':' + d.src + '|' + d.other;
 
   function defaults() {
@@ -59,10 +59,13 @@
     // Copied key by key so a "__proto__" key in the saved JSON can't change the object's prototype.
     const out = d;
     for (const k of Object.keys(saved)) if (k !== '__proto__' && k !== 'constructor' && k !== 'prototype') out[k] = saved[k];
-    out.nullText = Object.assign(defaults().nullText, saved.nullText);
-    out.totals = Object.assign(defaults().totals, saved.totals);
-    out.export = Object.assign(defaults().export, saved.export);
-    out.lastRows = Object.assign(defaults().lastRows, saved.lastRows);
+    // Sections take only the keys their defaults have, with the same type, so damaged settings fall back.
+    const pick = (def, v) => { const o = def; if (v && typeof v === 'object') for (const k of Object.keys(def)) if (Object.prototype.hasOwnProperty.call(v, k) && typeof v[k] === typeof def[k]) o[k] = v[k]; return o; };
+    out.nullText = pick(defaults().nullText, saved.nullText);
+    out.totals = pick(defaults().totals, saved.totals);
+    out.export = pick(defaults().export, saved.export);
+    out.lastRows = pick(defaults().lastRows, saved.lastRows);
+    for (const k of ['showFilters', 'showSearch', 'showTooltips', 'allowViewerLayout', 'viewerWeights', 'autoHideNone', 'filterMode']) { const def = defaults()[k]; if (typeof out[k] !== typeof def) out[k] = def; }
     out.sharedLayouts = Array.isArray(saved.sharedLayouts) ? saved.sharedLayouts.filter(x => x && typeof x.name === 'string' && x.name.trim()).map(cleanEntry) : [];
     // Settings come from the workbook; keep only well-formed layout values and real hex colors.
     const lay = saved.layout && typeof saved.layout === 'object' ? saved.layout : {};
@@ -74,15 +77,17 @@
     out.headerLinks = obj(saved.headerLinks);
     out.totalOverrides = objMap(saved.totalOverrides);
     out.links = objMap(saved.links);
+    for (const l of Object.values(out.links)) for (const k of ['label', 'linkTo', 'mode']) if (k in l && typeof l[k] !== 'string') delete l[k];
     out.cf = objMap(saved.cf);
     for (const r of Object.values(out.cf)) {
-      if (r.type === 'values') r.values = Array.isArray(r.values) ? r.values.filter(x => x && typeof x.v === 'string' && x.v.trim() && TEXT_COLORS[x.color]).slice(0, 50) : [];
+      if (r.type === 'values') r.values = Array.isArray(r.values) ? r.values.filter(x => x && typeof x.v === 'string' && x.v.trim() && Object.prototype.hasOwnProperty.call(TEXT_COLORS, x.color)).slice(0, 50) : [];
     }
     out.hideRepeats = {};
     for (const [k, v] of Object.entries(obj(saved.hideRepeats))) if (v === true && k !== '__proto__') out.hideRepeats[k] = true;
     out.descriptions = {};
     for (const [k, v] of Object.entries(obj(saved.descriptions))) if (typeof v === 'string' && v.trim() && k !== '__proto__') out.descriptions[k] = v.trim().slice(0, 300);
-    out.colGroups = obj(saved.colGroups);
+    out.colGroups = {};
+    for (const [k, v] of Object.entries(obj(saved.colGroups))) if (typeof v === 'string' && k !== '__proto__') out.colGroups[k] = v;
     out.colFormat = objMap(saved.colFormat);
     for (const f of Object.values(out.colFormat)) {
       const n = Number(f.dec);
@@ -115,11 +120,11 @@
     bg: { bad: '#F6CDB6', warn: '#FBE7A8', good: '#BFE6D8' },
     text: { bad: '#9E2A2B', warn: '#8A6100', good: '#00704F' },
     sym: { bad: '✕', warn: '!', good: '✓' },
-    word: { bad: 'Below target', warn: 'Watch', good: 'On target' },
+    word: { bad: 'Off target', warn: 'Watch', good: 'On target' },
     bar: '#A9CDEB'
   };
   const COUNT_SPEC = { cur: '', pct: false, dec: 0, group: true, scale: '', neg: 'minus' };
-  // Colors for text values (for example Late in red). Tints keep the table's text readable; text colors read on white.
+  // Colors for text values (for example Same Day in red). Tints keep the table's text readable; text colors read on white.
   const TEXT_COLORS = {
     red: { bg: '#F6CDB6', text: '#9E2A2B' },
     amber: { bg: '#FBE7A8', text: '#8A6100' },
@@ -158,7 +163,7 @@
 
     // ---------- environment ----------
 
-    get authoring() { return tableau.extensions.environment.mode === 'authoring'; }
+    get authoring() { return !!tableau.extensions.environment && tableau.extensions.environment.mode === 'authoring'; }
     get ws() { return tableau.extensions.worksheetContent.worksheet; }
 
     async start() {
@@ -435,6 +440,10 @@
 
     canEditLayout() { return this.authoring || this.cfg.allowViewerLayout; }
 
+    // The layout being edited: the workbook's for authors, only the viewer's own changes for viewers, so author
+    // labels and widths aren't copied into a viewer's saved layout.
+    ownLayout() { return (this.authoring ? this.cfg.layout : this.local) || {}; }
+
     updateLayout(patch) {
       if (!this.canEditLayout()) return;
       if (this.authoring) {
@@ -666,6 +675,7 @@
       this.setLocal(p.layout);
       ps.applied = now;
       this.savePresets();
+      if (p.params) this.restoreParams(p.params);
     }
 
     refresh() {
@@ -945,7 +955,13 @@
     hasTotal(c) { return c.isNum || R.isCountTotal(c.total); }
 
     // Counts are whole numbers, whatever the column's own format.
-    totText(c, v) { return R.formatNumber(v, R.isCountTotal(c.total) ? COUNT_SPEC : c.spec); }
+    totText(c, v) { return R.formatNumber(v, this.isCountCol(c) ? COUNT_SPEC : c.spec); }
+
+    // A count total, or a difference between two count totals: both are whole numbers.
+    isCountCol(c) {
+      const t = c.total;
+      return R.isCountTotal(t) || !!(t && t.type === 'diff' && t.mode === 'diff' && R.isCountTotal(t.a.total) && R.isCountTotal(t.b.total));
+    }
 
     // Difference columns total from their two columns' own totals, so ratio columns compare correctly.
     totalOf(c, rows, parentRows) {
@@ -953,7 +969,13 @@
       if (t && t.type === 'pgrp') {
         const src = this.store.raw[c.srcKey];
         const sum = list => { let s = 0; for (const i of list) { const v = src[i]; if (v === v) s += v; } return s; };
-        const a = sum(rows), b = parentRows ? sum(parentRows) : a;
+        // The parent's sum is shared by all its groups, so it is worked out once per parent.
+        this.pgrpCache = this.pgrpCache || new WeakMap();
+        let byKey = parentRows && this.pgrpCache.get(parentRows);
+        if (parentRows && !byKey) this.pgrpCache.set(parentRows, byKey = new Map());
+        const a = sum(rows);
+        let b = a;
+        if (parentRows) { b = byKey.get(c.srcKey); if (b === undefined) byKey.set(c.srcKey, b = sum(parentRows)); }
         return b ? a / b : null;
       }
       if (t && t.type === 'diff') {
@@ -1097,7 +1119,7 @@
     // The Other label goes in the first text column that isn't a subtotal column.
     otherLabelKey(cols) {
       const g = new Set((this.groupCols || []).map(c => c.key));
-      const c = cols.find(x => !x.isNum && !g.has(x.key)) || cols.find(x => !x.isNum) || cols[0];
+      const c = cols.find(x => !x.isNum && !g.has(x.key) && !this.hasTotal(x)) || cols.find(x => !x.isNum && !this.hasTotal(x)) || cols.find(x => !x.isNum) || cols[0];
       return c ? c.key : null;
     }
 
@@ -1154,7 +1176,7 @@
 
       this.scroller.addEventListener('scroll', () => { if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.renderBody(false); }); });
       window.addEventListener('resize', () => this.refresh());
-      this.searchEl.addEventListener('input', () => { clearTimeout(this.searchT); this.searchT = setTimeout(() => { this.search = this.searchEl.value.trim(); this.refresh(); }, 150); });
+      this.searchEl.addEventListener('input', () => { clearTimeout(this.searchT); this.searchT = setTimeout(() => { this.search = this.searchEl.value.trim(); this.range = null; this.refresh(); }, 150); });
       q('.tp-lchip').addEventListener('click', e => { if (e.currentTarget.dataset.mode === 'menu') this.openPresets(e.currentTarget); else this.resetLocal(); });
       q('.tp-lay').addEventListener('click', e => this.openPresets(e.currentTarget));
       q('.tp-vfs').addEventListener('click', e => {
@@ -1328,13 +1350,14 @@
       const rule = this.cfg.cf[c.key];
       if (!rule || !rule.type || v == null || v !== v) return null;
       if ((this.layout.cfOff || []).includes(c.key)) return null;
+      if (!c.isNum && rule.type !== 'values') return null;
       if (isTotal && R.isCountTotal(c.total)) return null;
       if (!isTotal && rule.totalsOnly) return null;
       if (rule.type === 'values') {
         if (c.isNum || isTotal) return null;
         const s = String(v).trim().toLowerCase();
         const hit = (rule.values || []).find(x => x.v.trim().toLowerCase() === s);
-        const col = hit && TEXT_COLORS[hit.color];
+        const col = hit && Object.prototype.hasOwnProperty.call(TEXT_COLORS, hit.color) && TEXT_COLORS[hit.color];
         if (!col) return null;
         if (rule.target === 'row') return { style: '', cls: 'cf', rowFill: col.bg };
         return rule.target === 'text' ? { style: 'color:' + col.text + ';', cls: 'cf', font: col.text } : { style: 'background-color:' + col.bg + ';', cls: 'cf', fill: col.bg };
@@ -1377,7 +1400,7 @@
     cfDescribe(c) {
       const r = this.cfg.cf[c.key];
       if (!r || !r.type) return '';
-      if ((this.layout.cfOff || []).includes(c.key)) return '\nFormatting: hidden (column menu → Show formatting)';
+      if ((this.layout.cfOff || []).includes(c.key)) return '\nFormatting: hidden' + (this.canEditLayout() ? ' (column menu → Show formatting)' : '');
       if (r.type === 'bars') return '\nFormatting: data bars';
       if (r.type === 'values') return '\nFormatting: colors by value';
       if (r.totalsOnly) return '\nFormatting: thresholds on totals and subtotals only';
@@ -1474,7 +1497,7 @@
         host.appendChild(fz);
       }
 
-      const show = this.cfg.totals.show && cols.some(c => c.isNum);
+      const show = this.cfg.totals.show && cols.some(c => this.hasTotal(c));
       const loc = this.cfg.totals.location;
       const totHtml = show ? this.totalsHtml(totals, 'Total', 'tp-trow') : '';
       this.totTop.innerHTML = loc === 'top' ? totHtml : '';
@@ -1489,7 +1512,7 @@
       let h = `<div class="${cls}" role="row" aria-rowindex="${k + 1}">`;
       const tint = loading ? '' : this.rowTint(cols.map(c => this.hasTotal(c) ? this.cellFormat(c, tot[c.key], true) : null));
       cols.forEach(c => {
-        if (c.key === tot.__label || (!tot.__label && c === cols[0] && !c.isNum)) {
+        if (c.key === tot.__label || (!tot.__label && c === cols[0] && !this.hasTotal(c))) {
           h += `<div ${this.cellAttrs(c, '', tint)}>${esc(label)}</div>`;
         } else if (this.hasTotal(c)) {
           const v = tot[c.key];
@@ -1498,7 +1521,7 @@
           const title = !c.total ? '' : !this.authoring ? (c.total.problem ? '' : c.total.text)
             : c.total.text + (c.total.problem ? ': ' + c.total.problem : '') + (c.total.note ? '. ' + c.total.note : '') + (c.total.source === 'override' ? ' (set for this column)' : c.total.source === 'rule' ? ' (' + c.total.label + ')' : '');
           const f = loading ? null : this.cellFormat(c, v, true);
-          h += `<div ${this.cellAttrs(c, (c.total && c.total.problem ? 'warn' : '') + (f ? ' cf' : '') + (loading ? '' : this.negCls(c, v)), (f && f.style) || tint)} title="${esc(title)}">${this.cfInner(f, esc(text))}</div>`;
+          h += `<div ${this.cellAttrs(c, (c.total && c.total.problem ? 'warn' : '') + (f ? ' cf' : '') + (loading ? '' : this.negCls(c, v)), tint + ((f && f.style) || ''))} title="${esc(title)}">${this.cfInner(f, esc(text))}</div>`;
         } else {
           h += `<div ${this.cellAttrs(c, '', tint)}></div>`;
         }
@@ -1520,7 +1543,9 @@
       const rowH = this.rowH || 26;
       const start = Math.max(0, Math.floor(top / rowH) - OVERSCAN);
       const end = Math.min(total, Math.ceil((top + viewH) / rowH) + OVERSCAN);
-      const firstVis = Math.floor(top / rowH);
+      // The first body row not hidden behind the sticky header.
+      const topH = this.el.querySelector('.tp-top').offsetHeight;
+      const firstVis = Math.max(0, Math.floor((this.scroller.scrollTop + topH - this.body.offsetTop) / rowH));
       const repCols = cols.map(c => !c.isNum && !c.virtual && !!this.cfg.hideRepeats[c.key]);
       const anyRep = repCols.some(Boolean);
       // With repeated values shown once, the first row on screen always shows its values, so redraw when it changes.
@@ -1541,13 +1566,14 @@
       const mark = (j, v) => {
         if (!q || cols[j].virtual) return esc(v);
         const lo = v.toLowerCase();
+        if (lo.length !== v.length) return esc(v);
         let out = '', at = 0, k;
         while ((k = lo.indexOf(q, at)) >= 0) { out += esc(v.slice(at, k)) + '<mark>' + esc(v.slice(k, k + q.length)) + '</mark>'; at = k + q.length; }
         return out + esc(v.slice(at));
       };
       const base = this.navPre().length + 1;
-      // A text value is hidden when it matches the row above and every ticked column to its left matches too.
-      // Group and Other rows, and the first row on screen, start a new run.
+      // A ticked text value is hidden when it and every text column to its left match the row above (links must
+      // match too). Group and Other rows, and the first row on screen, start a new run.
       const repMemo = new Map();
       const repHidden = r => {
         if (!anyRep || r <= 0 || r >= total || r === firstVis) return null;
@@ -1556,7 +1582,11 @@
         let out = null;
         if (typeof d !== 'object' && typeof p !== 'object') {
           let chain = true;
-          out = cols.map((c, j) => { if (!repCols[j]) return false; chain = chain && fmts[j][d] === fmts[j][p]; return chain; });
+          out = cols.map((c, j) => {
+            if (c.isNum) return false;
+            chain = chain && fmts[j][d] === fmts[j][p] && (!links[j] || links[j].urls[d] === links[j].urls[p]);
+            return repCols[j] && chain;
+          });
         }
         repMemo.set(r, out);
         return out;
@@ -1567,7 +1597,7 @@
         if (typeof d === 'object') {
           const open = d.isOther ? this.otherOpen.has(d.key) : !this.isCollapsed(d);
           const gTint = this.rowTint(cols.map(c => this.hasTotal(c) && c.key !== d.colKey ? this.cellFormat(c, d.totals[c.key], true) : null));
-          h += `<div class="tp-row tp-grp l${d.level}${d.isOther ? ' tp-other' : ''}${gTint ? ' rowcf' : ''}" role="row" aria-rowindex="${base + r}" data-r="${r}"${gTint ? ` style="${gTint}"` : ''}>`;
+          h += `<div class="tp-row tp-grp l${d.level}${d.isOther ? ' tp-other' : ''}${gTint ? ' rowcf' : ''}" role="row" aria-rowindex="${base + r}" data-r="${r}"${gTint ? ` style="--tp-rowcf:${gTint.slice(17, -1)}"` : ''}>`;
           cols.forEach((c, j) => {
             if (c.key === d.colKey) h += `<div ${this.cellAttrs(c)} aria-expanded="${open}" data-c="${j}"><span class="tp-caret" aria-hidden="true">${open ? '▾' : '▸'}</span>${esc(d.label)} <span class="tp-cnt">(${d.rows.length.toLocaleString()})</span></div>`;
             else if (this.hasTotal(c)) {
@@ -1584,7 +1614,7 @@
         const fs = cols.map((c, j) => cfCols[j] ? this.cellFormat(c, c.isNum ? st.raw[c.key][d] : fmts[j][d], false) : null);
         const tint = this.rowTint(fs);
         const hid = repHidden(r), nextHid = repHidden(r + 1);
-        h += `<div class="tp-row${sel ? ' sel' : ''}${r % 2 ? ' odd' : ''}${tint ? ' rowcf' : ''}" role="row" aria-rowindex="${base + r}"${sel ? ' aria-selected="true"' : ''} data-r="${r}"${tint ? ` style="${tint}"` : ''}>`;
+        h += `<div class="tp-row${sel ? ' sel' : ''}${r % 2 ? ' odd' : ''}${tint ? ' rowcf' : ''}" role="row" aria-rowindex="${base + r}"${sel ? ' aria-selected="true"' : ''} data-r="${r}"${tint ? ` style="--tp-rowcf:${tint.slice(17, -1)}"` : ''}>`;
         for (let j = 0; j < cols.length; j++) {
           const v = fmts[j][d];
           const inRange = rg && r >= rg.r0 && r <= rg.r1 && j >= rg.c0 && j <= rg.c1;
@@ -1596,7 +1626,7 @@
           // A repeated value is hidden on screen but still read by screen readers.
           const rep = hid && hid[j];
           if (rep) inner = `<span class="tp-sr">${v == null ? nulls[j] : esc(v)}</span>`;
-          h += `<div ${this.cellAttrs(cols[j], (v == null ? 'nul' : '') + (inRange ? ' rg' : '') + (f ? ' cf' : '') + (rep ? ' rep' : '') + (nextHid && nextHid[j] ? ' rpn' : '') + (reds[j] ? this.negCls(cols[j], st.raw[cols[j].key][d]) : ''), f && f.style)} data-c="${j}">${inner}</div>`;
+          h += `<div ${this.cellAttrs(cols[j], (v == null ? 'nul' : '') + (inRange ? ' rg' : '') + (f && !rep ? ' cf' : '') + (rep ? ' rep' : '') + (nextHid && nextHid[j] ? ' rpn' : '') + (reds[j] ? this.negCls(cols[j], st.raw[cols[j].key][d]) : ''), f && !rep ? f.style : '')} data-c="${j}">${inner}</div>`;
         }
         h += '</div>';
       }
@@ -1647,6 +1677,7 @@
         clearTimeout(this.filterT);
         this.filterT = setTimeout(() => {
           const focusKey = inp.dataset.i + ':' + inp.dataset.k;
+          this.range = null;
           this.computeView();
           this.renderBody(true);
           this.renderTotalsOnly();
@@ -1770,7 +1801,7 @@
     }
 
     renderTotalsOnly() {
-      const show = this.cfg.totals.show && this.view.cols.some(c => c.isNum);
+      const show = this.cfg.totals.show && this.view.cols.some(c => this.hasTotal(c));
       const html = show ? this.totalsHtml(this.view.totals, 'Total', 'tp-trow') : '';
       this.totTop.innerHTML = this.cfg.totals.location === 'top' ? html : '';
       this.totBottom.innerHTML = this.cfg.totals.location === 'bottom' ? html : '';
@@ -1780,7 +1811,7 @@
     // Sorting always works; when viewers can't change the layout it lasts only for this session.
     setSort(sort) {
       this.range = null;
-      const name = s => { const c = this.colDef(s.key); return c ? this.labelFor(c) + (c.isNum ? (s.dir === 'desc' ? ', largest first' : ', smallest first') : this.isDateCol(c) ? (s.dir === 'desc' ? ', newest first' : ', oldest first') : (s.dir === 'desc' ? ', Z to A' : ', A to Z')) : ''; };
+      const name = s => { const c = (this.view.cols || []).find(x => x.key === s.key); return c ? this.labelFor(c) + (c.isNum ? (s.dir === 'desc' ? ', largest first' : ', smallest first') : this.isDateCol(c) ? (s.dir === 'desc' ? ', newest first' : ', oldest first') : (s.dir === 'desc' ? ', Z to A' : ', A to Z')) : ''; };
       this.say(sort && sort.length ? 'Sorted by ' + sort.map(name).filter(Boolean).join(', then ') : 'Sort cleared');
       if (this.canEditLayout()) return this.updateLayout({ sort });
       this.sessionSort = sort;
@@ -1831,7 +1862,7 @@
         window.removeEventListener('mouseup', up);
         this.suppressClick = true;
         setTimeout(() => { this.suppressClick = false; }, 0);
-        if (c.w !== w0) this.updateLayout({ widths: Object.assign({}, this.layout.widths, { [c.key]: c.w }) });
+        if (c.w !== w0) this.updateLayout({ widths: Object.assign({}, this.ownLayout().widths, { [c.key]: c.w }) });
       };
       window.addEventListener('mousemove', move);
       window.addEventListener('mouseup', up);
@@ -1861,7 +1892,7 @@
       if (hl) ctx.font = fontOf(hl);
       const head = hl ? Math.ceil(width(hl.textContent)) + (hc.offsetWidth - hl.clientWidth) + 2 : width(c.label) + 40;
       const nw = Math.round(Math.max(MIN_W, Math.min(600, Math.max(w + 18, head))));
-      if (nw !== c.w) this.updateLayout({ widths: Object.assign({}, this.layout.widths, { [c.key]: nw }) });
+      if (nw !== c.w) this.updateLayout({ widths: Object.assign({}, this.ownLayout().widths, { [c.key]: nw }) });
     }
 
     startFreezeDrag(e) {
@@ -1926,8 +1957,11 @@
           const cell = e.target.closest('[data-c]');
           if (r >= 0 && cell && (r !== this.dragStart.r || +cell.dataset.c !== this.dragStart.c)) {
             this.dragStart.moved = true;
-            this.range = { r0: this.dragStart.r, c0: this.dragStart.c, r1: r, c1: +cell.dataset.c };
-            this.renderBody(true);
+            const c1 = +cell.dataset.c;
+            if (!this.range || this.range.r1 !== r || this.range.c1 !== c1 || this.range.r0 !== this.dragStart.r || this.range.c0 !== this.dragStart.c) {
+              this.range = { r0: this.dragStart.r, c0: this.dragStart.c, r1: r, c1 };
+              this.renderBody(true);
+            }
           }
         }
         this.hover(e);
@@ -2120,7 +2154,7 @@
 
     isDateCol(c) { return !!(c.isDate || (this.store && this.store.dates[c.key])); }
 
-    totalsShown() { return this.cfg.totals.show && this.view.cols.some(c => c.isNum); }
+    totalsShown() { return this.cfg.totals.show && this.view.cols.some(c => this.hasTotal(c)); }
 
     navPre() {
       const a = [];
@@ -2886,7 +2920,7 @@
       }
       items.push('-', ['stats', 'Column stats…']);
       const infos = [];
-      if (c.isNum && c.total) infos.push(['info', 'Total: ' + (c.total.problem && !this.authoring ? 'not available' : c.total.text + (c.total.problem ? ' (' + c.total.problem + ')' : '')), true]);
+      if (this.hasTotal(c) && c.total) infos.push(['info', 'Total: ' + (c.total.problem && !this.authoring ? 'not available' : c.total.text + (c.total.problem ? ' (' + c.total.problem + ')' : '')), true]);
       const cfText = this.cfDescribe(c).trim();
       if (cfText) infos.push(['info', cfText, true]);
       // Field and parameter names are how the dashboard is built; only authors see them.
@@ -2904,9 +2938,10 @@
           // On a parameter-driven column the new name is kept for the field it shows now.
           const p = !c.virtual && this.paramFor(c);
           return this.askName(anchor, 'Column name', c.label, name => {
-            const labelWhen = Object.assign({}, this.layout.labelWhen);
+            const own = this.ownLayout();
+            const labelWhen = Object.assign({}, own.labelWhen);
             if (p) labelWhen[c.key] = p.value; else delete labelWhen[c.key];
-            this.updateLayout({ labels: Object.assign({}, this.layout.labels, { [c.key]: name }), labelWhen });
+            this.updateLayout({ labels: Object.assign({}, own.labels, { [c.key]: name }), labelWhen });
           });
         }
         if (b.dataset.a === 'g-new') return this.askName(anchor, 'Group name (shown above this column)', '', name => this.setGroups(g => { g[c.key] = name; }));
@@ -3225,7 +3260,7 @@
         config: this.cfg,
         sheet: this.ws.name,
         params: this.params.map(p => p.name),
-        columns: this.store.columns.filter(c => !c.virtual).map(c => ({ key: c.key, name: c.name, isNum: c.isNum, dataType: c.dataType, isUrl: !!c.isUrl }))
+        columns: this.store.columns.filter(c => !c.virtual).map(c => { const p = this.paramFor(c); return { key: c.key, name: c.name, isNum: c.isNum, dataType: c.dataType, isUrl: !!c.isUrl, shown: p ? p.value : undefined }; })
       });
       const url = new URL('format.html' + window.location.search, window.location.href).href;
       return tableau.extensions.ui.displayDialogAsync(url, payload, { width: 1100, height: 760 })
@@ -3296,13 +3331,13 @@
       }
       return {
         sheetName: this.ws.name,
-        columns: cols.map(c => { const o = (!c.virtual && this.cfg.colFormat[c.key]) || {}; return { key: c.key, label: c.label, spec: c.spec, excelFmt: c.excelFmt, totalFmt: R.isCountTotal(c.total) ? '#,##0' : null, hideRepeats: !c.isNum && !c.virtual && !!this.cfg.hideRepeats[c.key], width: c.w, isNum: c.isNum, align: o.align || null, bold: !!o.bold }; }),
+        columns: cols.map(c => { const o = (!c.virtual && this.cfg.colFormat[c.key]) || {}; return { key: c.key, label: c.label, spec: c.spec, excelFmt: c.excelFmt, totalFmt: this.isCountCol(c) ? '#,##0' : null, hideRepeats: !c.isNum && !c.virtual && !!this.cfg.hideRepeats[c.key], width: c.w, isNum: c.isNum, align: o.align || null, bold: !!o.bold }; }),
         style: this.cfg.style,
         rows,
         value,
         totals,
         totalsLabelKey: totals.__label,
-        includeTotals: includeTotals && this.cfg.totals.show,
+        includeTotals: includeTotals && this.cfg.totals.show && cols.some(c => this.hasTotal(c)),
         includeSubtotals: this.cfg.export.subtotals,
         totalsLocation: this.cfg.totals.location,
         frozenCols: nFrozen,
@@ -3338,9 +3373,9 @@
       const top = this.topNActive();
       if (top) filt.push((top.dir === 'bottom' ? 'Bottom ' : 'Top ') + top.n + ' by ' + this.labelFor(this.colDef(top.key)) + (this.groups ? ' in each group' : ''));
       (filt.length ? filt : ['None']).forEach((t, i) => out.push([i ? '' : 'Table filters', t]));
-      const sorts = this.sortList().map(s => { const c = this.colDef(s.key); return c ? this.labelFor(c) + (c.isNum ? (s.dir === 'desc' ? ', largest first' : ', smallest first') : this.isDateCol(c) ? (s.dir === 'desc' ? ', newest first' : ', oldest first') : (s.dir === 'desc' ? ', Z to A' : ', A to Z')) : null; }).filter(Boolean);
+      const sorts = this.sortList().map(s => { const c = this.view.cols.find(x => x.key === s.key); return c ? this.labelFor(c) + (c.isNum ? (s.dir === 'desc' ? ', largest first' : ', smallest first') : this.isDateCol(c) ? (s.dir === 'desc' ? ', newest first' : ', oldest first') : (s.dir === 'desc' ? ', Z to A' : ', A to Z')) : null; }).filter(Boolean);
       out.push(['Sorted by', sorts.length ? sorts.join('; ') : 'Original order']);
-      const groups = this.groupKeys().map(k => this.colDef(k)).filter(Boolean).map(c => this.labelFor(c));
+      const groups = this.groupKeys().map(k => this.view.cols.find(x => x.key === k)).filter(Boolean).map(c => this.labelFor(c));
       if (groups.length) out.push(['Subtotals by', groups.join(', then ')]);
       out.push(['', ''], ['Note', 'Dashboard filters set in Tableau are already applied to the data and are not listed here.']);
       return out;

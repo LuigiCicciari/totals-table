@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Format Table</title>
-  <link rel="stylesheet" href="css/format.css?v=202612011200">
+  <link rel="stylesheet" href="css/format.css?v=202611301900">
 </head>
 <body>
   <header>
@@ -28,21 +28,22 @@
         <label class="field">Text filters match <select id="filterMode"><option value="contains">Contains</option><option value="startswith">Starts with</option><option value="exact">Exactly</option></select></label>
         <label class="check"><input type="checkbox" id="showSearch"> Show a search box</label>
         <label class="check"><input type="checkbox" id="showTooltips"> Show Tableau tooltips on hover</label>
-        <label class="check"><input type="checkbox" id="allowViewerLayout"> Let viewers move, hide, resize and freeze columns (saved in their own browser)</label>
+        <label class="check"><input type="checkbox" id="allowViewerLayout"> Let viewers change the layout: move, hide, resize, rename and freeze columns, add subtotals, Top N and calculation columns, hide formatting and save layouts (saved in their own browser)</label>
       </fieldset>
       <fieldset>
         <legend>Totals</legend>
         <label class="check"><input type="checkbox" id="totalsShow"> Show a totals row</label>
-        <label class="check"><input type="checkbox" id="viewerWeights"> Let viewers total a column as a weighted average (they pick the weight column in the column menu)</label>
+        <label class="check"><input type="checkbox" id="viewerWeights"> Let viewers total a column as a weighted average (they pick the weight column in the column menu; needs viewers to be able to change the layout)</label>
         <label class="field">Position <select id="totalsLocation"><option value="top">Top</option><option value="bottom">Bottom</option></select></label>
       </fieldset>
       <fieldset>
         <legend>Columns</legend>
         <label class="field">Freeze <select id="freeze"><option value="auto">Parameter columns (else leading text columns)</option><option value="0">Nothing</option><option value="1">First column</option><option value="2">First 2 columns</option><option value="3">First 3 columns</option><option value="4">First 4 columns</option><option value="5">First 5 columns</option><option value="6">First 6 columns</option></select></label>
-        <label class="check"><input type="checkbox" id="autoHideNone"> Hide a column when its parameter is set to "(none)"</label>
+        <label class="check"><input type="checkbox" id="autoHideNone"> Hide a column when its parameter is set to "(none)", "None" or nothing</label>
+        <p class="muted small">If this is off, viewers see the parameter's value, such as "(none)", as the column header.</p>
       </fieldset>
       <fieldset>
-        <legend>Rows shown last</legend>
+        <legend>Values shown last</legend>
         <p class="muted small">Optional. Catch-all values like "Other" or "Unknown" sort after everything else in their column, in the text columns on the left that set the default order, so a region called "Unknown" comes last and "Texas Other" comes last among the Texas cities. Values match as whole words, ignoring case. Once someone sorts, they sort like every other row unless the box below is ticked.</p>
         <label class="field">Values <input type="text" id="lastValues" size="36" placeholder="e.g. Other, Unknown"></label>
         <label class="check"><input type="checkbox" id="lastAlways"> Keep them last even when the table is sorted</label>
@@ -59,7 +60,7 @@
     </section>
 
     <section id="tab-columns" role="tabpanel" hidden>
-      <p class="muted small">Header: leave blank to use the parameter value or the field name. Header from parameter "Auto" links a column to the parameter with the same name, or to one with a dotted prefix such as "east.Column 1". It can't see your calculations, so if a field uses a differently named parameter, choose it here. When several prefixed sets fit, pick one column's parameter and the other columns follow that prefix. Total "Auto" follows the imported rules, then sums. Group: columns with the same group name get a shared header above them; leave blank for none.</p>
+      <p class="muted small">Header: leave blank to use the parameter value or the field name. Header from parameter "Auto" links a column to the parameter with the same name, or to one with a dotted prefix such as "east.Column 1". It can't see your calculations, so if a field uses a differently named parameter, choose it here. When several prefixed sets fit, pick one column's parameter and the other columns follow that prefix. Total "Auto" follows the imported rules, then sums; a total chosen here stays the same whichever field a parameter shows. Group: columns with the same group name get a shared header above them; leave blank for none. Description: a short note shown in the header tooltip and read by screen readers. Show repeated values once: blanks a text value that repeats the row above, like a printed report. Hide when: hides the column while a parameter has one of the listed values. Hidden: hidden when the table opens.</p>
       <datalist id="groupList"></datalist>
       <table class="cols">
         <thead><tr><th>Field</th><th>Header</th><th>Group</th><th>Header from parameter</th><th>Total</th><th>Link</th><th>Hide when</th><th>Hidden</th></tr></thead>
@@ -68,9 +69,9 @@
     </section>
 
     <section id="tab-formatting" role="tabpanel" hidden>
-      <p class="muted small">Color number columns by thresholds, a color scale, or data bars, and text columns by value (for example Late in red). Colors are colorblind-safe, and thresholds also show a symbol, so the meaning never depends on color alone.</p>
+      <p class="muted small">Color number columns by thresholds, a color scale, or data bars, and text columns by value (for example Same Day in red). Colors are colorblind-safe. Thresholds show a ✓ ! ✕ symbol; leave symbols on so the meaning never depends on color alone.</p>
       <div class="legend" aria-hidden="true">
-        <span class="sw sw-good">✓ On target</span><span class="sw sw-warn">! Watch</span><span class="sw sw-bad">✕ Below target</span>
+        <span class="sw sw-good">✓ On target</span><span class="sw sw-warn">! Watch</span><span class="sw sw-bad">✕ Off target</span>
       </div>
       <table class="cols cf">
         <thead><tr><th>Column</th><th>Style</th><th>Settings</th></tr></thead>
@@ -149,7 +150,7 @@
         <p class="muted small">Downloads use the visible columns, in order, with the current sort and filters. Values are plain numbers with formatting, never formulas.</p>
         <p class="muted small">CSV is always raw data: every row, no totals or subtotals. Collapsed groups on screen never hide rows from a download.</p>
         <label class="check"><input type="checkbox" id="excelTotals"> Include the totals row in Excel</label>
-        <label class="check"><input type="checkbox" id="infoSheet"> Add a "Download info" tab to Excel files, listing the table filters, search, sort, subtotals and layout in use</label>
+        <label class="check"><input type="checkbox" id="infoSheet"> Add a "Download info" tab to Excel files, listing the layout, rows shown, table filters, search, Keep only and Exclude, top or bottom N, sort and subtotals</label>
         <label class="check"><input type="checkbox" id="subtotals"> Include subtotal rows in Excel when the table is subtotalled, grouped so they can be collapsed and expanded in Excel</label>
       </fieldset>
       <fieldset>
@@ -169,9 +170,9 @@
 
   <script src="lib/tableau.extensions.1.latest.min.js"></script>
   <script>if (/[?&]mock\b/.test(location.search) && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) document.write('<script src="test/mock-viz.js"><\/script>');</script>
-  <script src="src/rules.js?v=202612011200"></script>
-  <script src="src/exporter.js?v=202612011200"></script>
-  <script src="src/table.js?v=202612011200"></script>
-  <script src="src/format.js?v=202612011200"></script>
+  <script src="src/rules.js?v=202611301900"></script>
+  <script src="src/exporter.js?v=202611301900"></script>
+  <script src="src/table.js?v=202611301900"></script>
+  <script src="src/format.js?v=202611301900"></script>
 </body>
 </html>

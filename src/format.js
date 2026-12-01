@@ -125,7 +125,7 @@
       const autoParam = R.matchParam(c.name, params, picked);
       const o = cfg.totalOverrides[c.key] || { type: 'auto' };
       const totalCell = c.isNum
-        ? `<select data-i="${i}" data-k="total">${R.TOTAL_TYPES.map(t => `<option value="${t}"${o.type === t ? ' selected' : ''}>${{ auto: 'Auto', sum: 'Sum', avg: 'Average', min: 'Minimum', max: 'Maximum', median: 'Median', count: 'Count', countd: 'Distinct count', ratio: 'Ratio (A ÷ B)', none: 'None' }[t]}</option>`).join('')}</select>` +
+        ? `<select data-i="${i}" data-k="total" aria-label="Total for ${esc(c.name)}">${R.TOTAL_TYPES.map(t => `<option value="${t}"${o.type === t ? ' selected' : ''}>${{ auto: 'Auto', sum: 'Sum', avg: 'Average', min: 'Minimum', max: 'Maximum', median: 'Median', count: 'Count', countd: 'Distinct count', ratio: 'Ratio (A ÷ B)', none: 'None' }[t]}</option>`).join('')}</select>` +
           (o.type === 'ratio' ? `<div class="ratio"><select data-i="${i}" data-k="numKey" aria-label="Numerator">${numOptions(o.numKey)}</select> ÷ <select data-i="${i}" data-k="denKey" aria-label="Denominator">${numOptions(o.denKey)}</select> × <input type="text" data-i="${i}" data-k="multiplier" value="${esc(o.multiplier || 1)}" aria-label="Multiplier"></div>` : '')
         : `<select data-i="${i}" data-k="total" aria-label="Total for ${esc(c.name)}">${['auto', 'count', 'countd'].map(t => `<option value="${t}"${o.type === t ? ' selected' : ''}>${{ auto: 'Auto', count: 'Count', countd: 'Distinct count' }[t]}</option>`).join('')}</select>`;
       const totalBlock = totalCell + `<div class="resolves" id="res-${i}">${resolvesHtml(c)}</div>`;
@@ -135,7 +135,7 @@
           `<input type="text" class="desc" data-i="${i}" data-k="desc" maxlength="300" value="${esc(cfg.descriptions[c.key] || '')}" placeholder="Description (optional)" aria-label="Description for ${esc(c.name)}">` +
           (!c.isNum ? `<label class="reprow"><input type="checkbox" data-i="${i}" data-k="hideRep"${cfg.hideRepeats[c.key] ? ' checked' : ''}> Show repeated values once</label>` : '') + `</td>
         <td><input type="text" class="grp" data-i="${i}" data-k="group" list="groupList" value="${esc(cfg.colGroups[c.key] || '')}" placeholder="None" aria-label="Group for ${esc(c.name)}"></td>
-        <td><select data-i="${i}" data-k="link">
+        <td><select data-i="${i}" data-k="link" aria-label="Header from parameter for ${esc(c.name)}">
           <option value="__auto__"${linkSel === '__auto__' ? ' selected' : ''}>Auto${autoParam ? ' (' + esc(autoParam) + ')' : ' (none found)'}</option>
           <option value="__none__"${linkSel === '__none__' ? ' selected' : ''}>Don't link</option>
           ${params.map(p => `<option value="${esc(p)}"${linkSel === p ? ' selected' : ''}>${esc(p)}</option>`).join('')}
@@ -264,11 +264,11 @@
 
   const TEXT_COLOR_NAMES = [['red', 'Red'], ['amber', 'Amber'], ['green', 'Green'], ['blue', 'Blue'], ['purple', 'Purple'], ['gray', 'Gray']];
 
-  // Text columns: a list of values, each with a color, for example Late in red and On time in green.
+  // Text columns: a list of values, each with a color, for example Same Day in red and Standard Class in gray.
   function valuesSettings(c, i, r) {
     const list = r.values && r.values.length ? r.values : [{ v: '', color: 'red' }];
     return '<div class="cfset tvs">' + list.map((x, n) => `<div class="tv">
-        <input type="text" data-i="${i}" data-k="tvText" data-n="${n}" value="${esc(x.v)}" placeholder="Value, e.g. Late" aria-label="Value ${n + 1} for ${esc(c.name)}">
+        <input type="text" data-i="${i}" data-k="tvText" data-n="${n}" value="${esc(x.v)}" placeholder="Value, e.g. Same Day" aria-label="Value ${n + 1} for ${esc(c.name)}">
         <select data-i="${i}" data-k="tvColor" data-n="${n}" aria-label="Color for value ${n + 1}">${TEXT_COLOR_NAMES.map(([v, t]) => `<option value="${v}"${x.color === v ? ' selected' : ''}>${t}</option>`).join('')}</select>
         <button type="button" data-i="${i}" data-k="tvDel" data-n="${n}" aria-label="Remove value ${n + 1}">Remove</button></div>`).join('') +
       `<div><button type="button" data-i="${i}" data-k="tvAdd">Add value</button>
@@ -418,7 +418,7 @@
         <td>${num ? fmtSelect(i, 'kind', o.kind, [['', 'As Tableau'], ['number', 'Number'], ['currency', 'Currency'], ['percent', 'Percent']], 'Number style for ' + c.name) : '<span class="muted">—</span>'}</td>
         <td>${num ? fmtSelect(i, 'dec', o.dec, [['', 'As Tableau'], ['0', '0'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']], 'Decimals for ' + c.name) : '<span class="muted">—</span>'}</td>
         <td>${num ? fmtSelect(i, 'units', o.units, [['', 'As Tableau'], ['none', 'None'], ['K', 'K'], ['M', 'M'], ['B', 'B'], ['auto', 'Auto']], 'Units for ' + c.name) : '<span class="muted">—</span>'}</td>
-        <td>${num ? fmtSelect(i, 'neg', o.neg, [['', 'Table default'], ['minus', '-1,234'], ['parens', '(1,234)'], ['red', '-1,234 red'], ['redparens', '(1,234) red']], 'Negatives for ' + c.name) : '<span class="muted">—</span>'}</td>
+        <td>${num ? fmtSelect(i, 'neg', o.neg, [['', 'Table default'], ['minus', '-1,234'], ['parens', '(1,234)'], ['red', '-1,234 in red'], ['redparens', '(1,234) in red']], 'Negatives for ' + c.name) : '<span class="muted">—</span>'}</td>
       </tr>`;
     }).join('');
   }
@@ -463,7 +463,8 @@
     const t = r.total;
     const res = t.type === 'ratio' ? t.numerator + ' ÷ ' + t.denominator + (t.multiplier && t.multiplier !== 1 ? ' × ' + t.multiplier : '') : { sum: 'Sum', avg: 'Average', min: 'Minimum', max: 'Maximum', median: 'Median', count: 'Count', countd: 'Distinct count', none: 'No total' }[t.type];
     const f = r.format;
-    const fmt = !f ? '' : '; shown as ' + [f.kind, f.dec != null ? f.dec + ' decimals' : '', f.units && f.units !== 'none' ? 'units ' + f.units : '', f.neg ? 'negatives ' + f.neg : ''].filter(Boolean).join(', ');
+    const NEG = { minus: '-1,234', parens: '(1,234)', red: '-1,234 in red', redparens: '(1,234) in red' };
+    const fmt = !f ? '' : '; shown as ' + [f.kind, f.dec != null ? f.dec + (f.dec === 1 ? ' decimal' : ' decimals') : '', f.units && f.units !== 'none' ? (f.units === 'auto' ? 'automatic K/M/B' : 'in ' + f.units) : '', f.neg ? 'negatives as ' + NEG[f.neg] : ''].filter(Boolean).join(', ');
     return 'If the name ' + cond + ': ' + res + fmt;
   }
 
@@ -477,7 +478,8 @@
       return;
     }
     $('rulesStatus').className = 'note';
-    $('rulesStatus').textContent = r.doc.rules.length + ' rules' + (r.source ? ' from ' + r.source : '') + (r.importedAt ? ', imported ' + new Date(r.importedAt).toLocaleString() : '') + '. First match wins; anything unmatched uses ' + ((r.doc.default && r.doc.default.type) || 'sum') + '. Rule {rest} means the rest of the column name. A column whose header follows a parameter matches on the header it shows first, so its total and format follow the parameter.';
+    const TYPE = { sum: 'Sum', avg: 'Average', min: 'Minimum', max: 'Maximum', median: 'Median', count: 'Count', countd: 'Distinct count', none: 'No total' };
+    $('rulesStatus').textContent = r.doc.rules.length + (r.doc.rules.length === 1 ? ' rule' : ' rules') + (r.source ? ' from ' + r.source : '') + (r.importedAt ? ', imported ' + new Date(r.importedAt).toLocaleString() : '') + '. First match wins; anything unmatched uses ' + TYPE[(r.doc.default && r.doc.default.type) || 'sum'] + '. Rule {rest} means the rest of the column name. A column whose header follows a parameter matches on the header it shows first, so its total and format follow the parameter.';
     $('rulesList').innerHTML = r.doc.rules.map(x => '<li>' + esc(describeRule(x)) + '</li>').join('');
   }
 

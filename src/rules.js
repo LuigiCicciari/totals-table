@@ -83,7 +83,7 @@
       if (r.format != null && badFormat(r.format)) throw new Error('Rule ' + (i + 1) + ' has a format that is not understood. Use dec (0 to 20), units (none, K, M, B, auto), kind (number, currency, percent) or neg (minus, parens, red, redparens).');
     });
     const d = obj.default;
-    if (d != null && (typeof d !== 'object' || !['sum', 'avg', 'min', 'max', 'none'].includes(d.type))) throw new Error('"default" must have a type of sum, avg, min, max or none.');
+    if (d != null && (typeof d !== 'object' || !['sum', 'avg', 'min', 'max', 'median', 'count', 'countd', 'none'].includes(d.type))) throw new Error('"default" must have a type of sum, avg, min, max, median, count, countd or none.');
     return obj;
   }
 
@@ -151,8 +151,16 @@
     const byName = w => {
       const exact = w && nums.find(x => eq(x.key, w));
       if (exact) return { c: exact };
-      // A part can also be a column whose header currently shows that name through a parameter.
-      const c = findColumn(w, nums) || (w ? nums.find(x => x.shown && eq(x.shown, w)) : null);
+      if (!w) return { c: null };
+      // Exact names first, then a column whose header shows that name through a parameter (only if just one does),
+      // then singular/plural variants.
+      let c = nums.find(x => eq(x.name, w));
+      if (!c) {
+        const shown = nums.filter(x => x.shown && eq(x.shown, w));
+        if (shown.length > 1) return { c: null, unclear: w };
+        if (shown.length) return { c: shown[0] };
+        c = findColumn(w, nums);
+      }
       if (!c) return { c };
       const same = nums.filter(x => eq(x.name, c.name));
       if (same.length < 2) return { c };
@@ -336,13 +344,22 @@
     return best;
   }
 
+  // Building a number formatter is slow, so one is kept per decimals and grouping choice.
+  const FORMATTERS = new Map();
+  function formatter(min, max, group) {
+    const k = min + '|' + max + '|' + group;
+    let f = FORMATTERS.get(k);
+    if (!f) FORMATTERS.set(k, f = new Intl.NumberFormat('en-US', { minimumFractionDigits: min, maximumFractionDigits: max, useGrouping: group }));
+    return f;
+  }
+
   function formatNumber(v, spec) {
     if (v == null || !isFinite(v)) return '';
-    if (!spec) return v.toLocaleString('en-US', { maximumFractionDigits: 2 });
+    if (!spec) return formatter(0, 2, true).format(v);
     let x = Math.abs(v);
     if (spec.pct) x *= 100;
     if (spec.scale) x /= SCALE[spec.scale];
-    let body = x.toLocaleString('en-US', { minimumFractionDigits: spec.dec, maximumFractionDigits: spec.dec, useGrouping: spec.group || !!spec.cur });
+    let body = formatter(spec.dec, spec.dec, spec.group || !!spec.cur).format(x);
     body = spec.cur + body + (spec.scale || '') + (spec.pct ? '%' : '');
     const isNeg = v < 0 && Number(x.toFixed(spec.dec)) !== 0;
     if (!isNeg) return body;

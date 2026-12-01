@@ -20,6 +20,9 @@
     return t.length > MAX_CELL ? t.slice(0, MAX_CELL) : t;
   }
 
+  // CSV keeps full text; only characters that can't be stored are removed.
+  function csvText(s) { return s == null ? '' : String(s).replace(BAD_XML, ''); }
+
   // Full value for pivots and further math, trimmed to 15 significant digits to drop floating-point noise.
   // Whole numbers are already exact, so they are left as they are.
   function fullValue(v) { return Number.isInteger(v) ? v : Number(v.toPrecision(15)); }
@@ -29,8 +32,8 @@
     switch (cell.kind) {
       case 'num': return String(fullValue(cell.v));
       case 'date': return isoFromMs(cell.v, cell.time);
-      case 'text': return noFormula(cleanText(cell.v));
-      case 'link': return noFormula(cleanText(cell.csv != null ? cell.csv : cell.v));
+      case 'text': return noFormula(csvText(cell.v));
+      case 'link': return noFormula(csvText(cell.csv != null ? cell.csv : cell.v));
       default: return '';
     }
   }
@@ -54,9 +57,10 @@
   }
 
   function sheetName(s) {
-    const t = String(s || 'Data').replace(/[\\\/\?\*\[\]:]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^'+|'+$/g, '');
+    // Cut to Excel's 31 characters first, then trim, so the name never ends in a space or apostrophe.
+    const t = String(s || 'Data').replace(/[\\\/\?\*\[\]:]/g, ' ').replace(/\s+/g, ' ').slice(0, 31).trim().replace(/^'+|'+$/g, '').trim();
     // "History" is reserved by Excel.
-    return (t && t.toLowerCase() !== 'history' ? t : t ? t + ' data' : 'Data').slice(0, 31);
+    return t && t.toLowerCase() !== 'history' ? t : t ? t + ' data' : 'Data';
   }
 
   async function buildXlsx(snap, ExcelJS) {
@@ -87,6 +91,16 @@
       const v = tot[c.key];
       return v == null || !isFinite(v) ? null : v;
     });
+    // With no plain text column the label is shown in the first cell's number format, so the cell stays a number.
+    const labelFirst = (row, tot, text) => {
+      if (tot.__label || snap.totalsLabelKey || !cols.length) return;
+      const cell = row.getCell(1);
+      if (typeof cell.value !== 'number') { cell.value = text; return; }
+      cell.numFmt = (cell.numFmt || cols[0].totalFmt || cols[0].excelFmt || 'General').split(';').map(sec => {
+        const lead = (sec.match(/^(\[[^\]]*\])*/) || [''])[0];
+        return lead + '"' + text.replace(/"/g, '') + ' · "' + sec.slice(lead.length);
+      }).join(';');
+    };
     // Count totals are whole numbers, even in a currency or percent column.
     const countFormats = row => cols.forEach((c, k) => { if (c.totalFmt && typeof row.getCell(k + 1).value === 'number') row.getCell(k + 1).numFmt = c.totalFmt; });
     // Header, totals and subtotal colors and boldness follow the table's style settings.
@@ -148,7 +162,7 @@
     const rep = cols.map(c => !!c.hideRepeats);
     const anyRep = rep.some(Boolean);
     const same = (a, b) => {
-      const t = x => x && typeof x === 'object' ? (x instanceof Date ? x.getTime() : x.text) : x;
+      const t = x => x && typeof x === 'object' ? (x instanceof Date ? x.getTime() : x.text + '\u0001' + x.hyperlink) : x;
       return t(a) === t(b);
     };
     let prevVals = null;
@@ -169,7 +183,7 @@
       }
     }
     styleRow(ws.addRow(cols.map(c => cleanText(c.label))), 'header');
-    if (top) { const totVals = totalsValues(snap.totals, 'Total'); const tr = ws.addRow(totVals); styleRow(tr, 'totals'); applyFormat(tr, totVals, true); countFormats(tr); }
+    if (top) { const totVals = totalsValues(snap.totals, 'Total'); const tr = ws.addRow(totVals); styleRow(tr, 'totals'); applyFormat(tr, totVals, true); countFormats(tr); labelFirst(tr, snap.totals, 'Total'); }
     const firstData = ws.rowCount + 1;
     const dataRows = [];
     for (const r of snap.rows) {
@@ -188,7 +202,7 @@
         let shown = vals;
         if (anyRep && prevVals) {
           let chain = true;
-          shown = vals.map((v, k) => { if (!rep[k]) return v; chain = chain && same(v, prevVals[k]); return chain ? null : v; });
+          shown = vals.map((v, k) => { if (cols[k].isNum) return v; chain = chain && same(v, prevVals[k]); return rep[k] && chain ? null : v; });
         }
         prevVals = vals;
         const row = ws.addRow(shown);
@@ -203,7 +217,7 @@
       }
     }
     const lastData = ws.rowCount;
-    if (bottom) { const totVals = totalsValues(snap.totals, 'Total'); const tr = ws.addRow(totVals); styleRow(tr, 'totals'); applyFormat(tr, totVals, true); countFormats(tr); }
+    if (bottom) { const totVals = totalsValues(snap.totals, 'Total'); const tr = ws.addRow(totVals); styleRow(tr, 'totals'); applyFormat(tr, totVals, true); countFormats(tr); labelFirst(tr, snap.totals, 'Total'); }
     // Column alignment overrides, below the (centered) group header row, including a bottom totals row.
     cols.forEach((c, k) => {
       if (!c.align) return;
@@ -246,7 +260,7 @@
     const date = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
     const time = pad(now.getHours()) + pad(now.getMinutes());
     let name = String(template || '{sheet} {date}')
-      .replace(/\{sheet\}/gi, ctx.sheet || '')
+      .replace(/\{sheet\}/gi, () => ctx.sheet || '')
       .replace(/\{date\}/gi, date)
       .replace(/\{time\}/gi, time)
       .replace(/\{param:([^}]+)\}/gi, (m, p) => {
