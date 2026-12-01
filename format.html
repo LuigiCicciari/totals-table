@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Format Table</title>
-  <link rel="stylesheet" href="css/format.css?v=202611301900">
+  <link rel="stylesheet" href="css/format.css?v=202612011200">
 </head>
 <body>
   <header>
@@ -35,6 +35,8 @@
         <label class="check"><input type="checkbox" id="totalsShow"> Show a totals row</label>
         <label class="check"><input type="checkbox" id="viewerWeights"> Let viewers total a column as a weighted average (they pick the weight column in the column menu; needs viewers to be able to change the layout)</label>
         <label class="field">Position <select id="totalsLocation"><option value="top">Top</option><option value="bottom">Bottom</option></select></label>
+        <label class="field">Label <input type="text" id="totalsLabel" size="16" maxlength="40" placeholder="Total"></label>
+        <label class="check"><input type="checkbox" id="skipSingle"> Leave out a subtotal row when its group has only one row (it would repeat that row)</label>
       </fieldset>
       <fieldset>
         <legend>Columns</legend>
@@ -60,7 +62,20 @@
     </section>
 
     <section id="tab-columns" role="tabpanel" hidden>
-      <p class="muted small">Header: leave blank to use the parameter value or the field name. Header from parameter "Auto" links a column to the parameter with the same name, or to one with a dotted prefix such as "east.Column 1". It can't see your calculations, so if a field uses a differently named parameter, choose it here. When several prefixed sets fit, pick one column's parameter and the other columns follow that prefix. Total "Auto" follows the imported rules, then sums; a total chosen here stays the same whichever field a parameter shows. Group: columns with the same group name get a shared header above them; leave blank for none. Description: a short note shown in the header tooltip and read by screen readers. Show repeated values once: blanks a text value that repeats the row above, like a printed report. Hide when: hides the column while a parameter has one of the listed values. Hidden: hidden when the table opens.</p>
+      <p class="muted small">Set each column's header, group, total and link. Blank means the default.</p>
+      <details class="help">
+        <summary>How these settings work</summary>
+        <ul class="muted small">
+          <li><b>Header:</b> blank uses the parameter value or the field name.</li>
+          <li><b>Description:</b> a short note shown in the header tooltip and read by screen readers.</li>
+          <li><b>Show repeated values once:</b> blanks a text value that repeats the row above, like a printed report.</li>
+          <li><b>Group:</b> columns with the same group name get a shared header above them. Blank means none.</li>
+          <li><b>Header from parameter:</b> "Auto" links a column to the parameter with the same name, or to one with a dotted prefix such as "east.Column 1". It can't see your calculations, so if a field uses a differently named parameter, choose it here. When several prefixed sets fit, pick one column's parameter and the other columns follow that prefix.</li>
+          <li><b>Total:</b> "Auto" follows the imported rules, then sums. A total chosen here stays the same whichever field a parameter shows.</li>
+          <li><b>Hide when:</b> hides the column while a parameter has one of the listed values.</li>
+          <li><b>Hidden:</b> hidden when the table opens.</li>
+        </ul>
+      </details>
       <datalist id="groupList"></datalist>
       <table class="cols">
         <thead><tr><th>Field</th><th>Header</th><th>Group</th><th>Header from parameter</th><th>Total</th><th>Link</th><th>Hide when</th><th>Hidden</th></tr></thead>
@@ -69,7 +84,15 @@
     </section>
 
     <section id="tab-formatting" role="tabpanel" hidden>
-      <p class="muted small">Color number columns by thresholds, a color scale, or data bars, and text columns by value (for example Same Day in red). Colors are colorblind-safe. Thresholds show a ✓ ! ✕ symbol; leave symbols on so the meaning never depends on color alone.</p>
+      <p class="muted small">Color number columns by thresholds, a color scale or data bars, and text columns by value.</p>
+      <details class="help">
+        <summary>About colors and symbols</summary>
+        <ul class="muted small">
+          <li><b>Colors by value:</b> for example Same Day in red and Standard Class in green.</li>
+          <li><b>Colorblind-safe:</b> the threshold colors stay distinct for common types of color blindness.</li>
+          <li><b>Symbols:</b> thresholds show ✓ ! ✕. Leave symbols on so the meaning never depends on color alone.</li>
+        </ul>
+      </details>
       <div class="legend" aria-hidden="true">
         <span class="sw sw-good">✓ On target</span><span class="sw sw-warn">! Watch</span><span class="sw sw-bad">✕ Off target</span>
       </div>
@@ -170,9 +193,9 @@
 
   <script src="lib/tableau.extensions.1.latest.min.js"></script>
   <script>if (/[?&]mock\b/.test(location.search) && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) document.write('<script src="test/mock-viz.js"><\/script>');</script>
-  <script src="src/rules.js?v=202611301900"></script>
-  <script src="src/exporter.js?v=202611301900"></script>
-  <script src="src/table.js?v=202611301900"></script>
-  <script src="src/format.js?v=202611301900"></script>
+  <script src="src/rules.js?v=202612011200"></script>
+  <script src="src/exporter.js?v=202612011200"></script>
+  <script src="src/table.js?v=202612011200"></script>
+  <script src="src/format.js?v=202612011200"></script>
 </body>
 </html>

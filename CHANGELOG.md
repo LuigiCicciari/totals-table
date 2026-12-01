@@ -2,6 +2,17 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.7.7 (2026-12-01)
+
+**Added**
+- Totals label (Format → Display → Label): the totals row can say something other than "Total", for example "All regions". Excel uses the same label.
+- Leave out one-row subtotals (opt-in, Format → Display): a group with only one row gets no subtotal row, since it would only repeat that row. The row stays in its place, on screen and in Excel.
+
+**Changed**
+- Format: the Columns & totals and Formatting tabs open with one short line, and the details sit under "How these settings work" and "About colors and symbols".
+- Format: the Style boxes on the Formatting tab are all the same width.
+- README: says the totals row can sit at the top or bottom.
+
 ## 1.7.6 (2026-11-30)
 
 From a full review of 1.7.5. Nothing new to turn on.

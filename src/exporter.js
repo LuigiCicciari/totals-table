@@ -183,7 +183,8 @@
       }
     }
     styleRow(ws.addRow(cols.map(c => cleanText(c.label))), 'header');
-    if (top) { const totVals = totalsValues(snap.totals, 'Total'); const tr = ws.addRow(totVals); styleRow(tr, 'totals'); applyFormat(tr, totVals, true); countFormats(tr); labelFirst(tr, snap.totals, 'Total'); }
+    const word = snap.totalsWord || 'Total';
+    if (top) { const totVals = totalsValues(snap.totals, word); const tr = ws.addRow(totVals); styleRow(tr, 'totals'); applyFormat(tr, totVals, true); countFormats(tr); labelFirst(tr, snap.totals, word); }
     const firstData = ws.rowCount + 1;
     const dataRows = [];
     for (const r of snap.rows) {
@@ -217,7 +218,7 @@
       }
     }
     const lastData = ws.rowCount;
-    if (bottom) { const totVals = totalsValues(snap.totals, 'Total'); const tr = ws.addRow(totVals); styleRow(tr, 'totals'); applyFormat(tr, totVals, true); countFormats(tr); labelFirst(tr, snap.totals, 'Total'); }
+    if (bottom) { const totVals = totalsValues(snap.totals, word); const tr = ws.addRow(totVals); styleRow(tr, 'totals'); applyFormat(tr, totVals, true); countFormats(tr); labelFirst(tr, snap.totals, word); }
     // Column alignment overrides, below the (centered) group header row, including a bottom totals row.
     cols.forEach((c, k) => {
       if (!c.align) return;

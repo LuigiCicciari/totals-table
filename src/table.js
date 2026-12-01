@@ -12,7 +12,7 @@
   const MAX_LEVELS = 3;
   const NUL = '\u0000null';
   // Semantic version (MAJOR.MINOR.PATCH); see CHANGELOG.md. The ?v= tags in the HTML are only for browser caches.
-  const VERSION = '1.7.6';
+  const VERSION = '1.7.7';
   const calcKey = d => d.kind === 'rank' ? '__rank:' + (d.dir || 'desc') + ':' + d.src : d.kind === 'run' || d.kind === 'pgrp' ? '__' + d.kind + ':' + d.src : '__' + d.kind + ':' + d.src + '|' + d.other;
 
   function defaults() {
@@ -26,7 +26,8 @@
       // Lets anyone who can change the layout total a number column as an average weighted by another column.
       viewerWeights: false,
       nullText: { string: 'Null', number: 'Null', date: 'Null' },
-      totals: { show: true, location: 'top' },
+      // label: the totals row's word (blank means "Total"). skipSingle: no subtotal row for a group of one row.
+      totals: { show: true, location: 'top', label: '', skipSingle: false },
       autoHideNone: true,
       noneValues: ['(none)', 'none'],
       headerLinks: {},
@@ -63,6 +64,7 @@
     const pick = (def, v) => { const o = def; if (v && typeof v === 'object') for (const k of Object.keys(def)) if (Object.prototype.hasOwnProperty.call(v, k) && typeof v[k] === typeof def[k]) o[k] = v[k]; return o; };
     out.nullText = pick(defaults().nullText, saved.nullText);
     out.totals = pick(defaults().totals, saved.totals);
+    out.totals.label = out.totals.label.trim().slice(0, 40);
     out.export = pick(defaults().export, saved.export);
     out.lastRows = pick(defaults().lastRows, saved.lastRows);
     for (const k of ['showFilters', 'showSearch', 'showTooltips', 'allowViewerLayout', 'viewerWeights', 'autoHideNone', 'filterMode']) { const def = defaults()[k]; if (typeof out[k] !== typeof def) out[k] = def; }
@@ -1050,8 +1052,10 @@
       const disp = [];
       const walk = list => {
         for (const g of list) {
-          disp.push(g);
-          if (this.isCollapsed(g)) continue;
+          if (!this.skipGroup(g)) {
+            disp.push(g);
+            if (this.isCollapsed(g)) continue;
+          }
           if (g.children) walk(g.children);
           else this.emitTop(disp, g.top, g.rows);
         }
@@ -1101,6 +1105,11 @@
       disp.push(top.node);
       if (this.otherOpen.has(top.node.key)) for (const i of top.node.rows) disp.push(i);
     }
+
+    // A group of one row has no subtotal row when the author turns that on; its row shows as if open.
+    skipGroup(g) { return !!this.cfg.totals.skipSingle && !g.isOther && g.rows.length === 1; }
+
+    totalWord() { return this.cfg.totals.label || 'Total'; }
 
     // Data rows of groups in display order: nested groups in turn, and with Top N the top rows before Other's.
     orderedRows(list) {
@@ -1499,7 +1508,7 @@
 
       const show = this.cfg.totals.show && cols.some(c => this.hasTotal(c));
       const loc = this.cfg.totals.location;
-      const totHtml = show ? this.totalsHtml(totals, 'Total', 'tp-trow') : '';
+      const totHtml = show ? this.totalsHtml(totals, this.totalWord(), 'tp-trow') : '';
       this.totTop.innerHTML = loc === 'top' ? totHtml : '';
       this.totBottom.innerHTML = loc === 'bottom' ? totHtml : '';
       this.syncActive();
@@ -1802,7 +1811,7 @@
 
     renderTotalsOnly() {
       const show = this.cfg.totals.show && this.view.cols.some(c => this.hasTotal(c));
-      const html = show ? this.totalsHtml(this.view.totals, 'Total', 'tp-trow') : '';
+      const html = show ? this.totalsHtml(this.view.totals, this.totalWord(), 'tp-trow') : '';
       this.totTop.innerHTML = this.cfg.totals.location === 'top' ? html : '';
       this.totBottom.innerHTML = this.cfg.totals.location === 'bottom' ? html : '';
       this.syncActive();
@@ -3312,11 +3321,12 @@
         rows = [];
         const walk = (list, hiddenAbove) => {
           for (const g of list) {
-            const collapsed = this.isCollapsed(g);
-            rows.push({ type: 'group', label: g.label + ' subtotal', totals: Object.assign({ __label: g.colKey }, g.totals), collapsed, level: g.level, hidden: hiddenAbove });
+            const skip = this.skipGroup(g);
+            const collapsed = !skip && this.isCollapsed(g);
+            if (!skip) rows.push({ type: 'group', label: g.label + ' subtotal', totals: Object.assign({ __label: g.colKey }, g.totals), collapsed, level: g.level, hidden: hiddenAbove });
             // Without subtotal rows in the file, there is no group outline to open, so nothing is hidden by it.
             const hid = sub && (hiddenAbove || collapsed);
-            const lv = sub ? g.level + 1 : 0;
+            const lv = sub ? g.level + (skip ? 0 : 1) : 0;
             if (g.children) walk(g.children, hid);
             else if (g.top && g.top.node) pushTop(g.top, lv, hid);
             else for (const i of g.rows) rows.push({ type: 'data', i, level: lv, hidden: hid });
@@ -3337,6 +3347,7 @@
         value,
         totals,
         totalsLabelKey: totals.__label,
+        totalsWord: this.totalWord(),
         includeTotals: includeTotals && this.cfg.totals.show && cols.some(c => this.hasTotal(c)),
         includeSubtotals: this.cfg.export.subtotals,
         totalsLocation: this.cfg.totals.location,

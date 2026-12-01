@@ -28,6 +28,8 @@
     $('viewerWeights').checked = !!cfg.viewerWeights;
     $('totalsShow').checked = cfg.totals.show;
     $('totalsLocation').value = cfg.totals.location;
+    $('totalsLabel').value = cfg.totals.label || '';
+    $('skipSingle').checked = !!cfg.totals.skipSingle;
     // "Freeze up to here" can freeze more columns than the list offers; add that choice so Save keeps it.
     const fz = String(cfg.layout.freeze);
     if (!Array.from($('freeze').options).some(o => o.value === fz)) $('freeze').add(new Option('First ' + fz + ' columns', fz));
@@ -54,7 +56,7 @@
     cfg.showTooltips = $('showTooltips').checked;
     cfg.allowViewerLayout = $('allowViewerLayout').checked;
     cfg.viewerWeights = $('viewerWeights').checked;
-    cfg.totals = { show: $('totalsShow').checked, location: $('totalsLocation').value };
+    cfg.totals = { show: $('totalsShow').checked, location: $('totalsLocation').value, label: $('totalsLabel').value.trim().slice(0, 40), skipSingle: $('skipSingle').checked };
     const fz = $('freeze').value;
     cfg.layout.freeze = fz === 'auto' ? 'auto' : Number(fz);
     cfg.autoHideNone = $('autoHideNone').checked;
@@ -283,7 +285,7 @@
       if (!c.isNum) {
         return `<tr>
         <td class="name" title="${esc(c.key)}">${esc(c.name)}</td>
-        <td><select data-i="${i}" data-k="type" aria-label="Formatting style for ${esc(c.name)}">
+        <td><select class="cfstyle" data-i="${i}" data-k="type" aria-label="Formatting style for ${esc(c.name)}">
           <option value=""${r.type !== 'values' ? ' selected' : ''}>None</option>
           <option value="values"${r.type === 'values' ? ' selected' : ''}>Colors by value</option>
         </select></td>
@@ -292,7 +294,7 @@
       }
       return `<tr>
         <td class="name" title="${esc(c.key)}">${esc(c.name)}</td>
-        <td><select data-i="${i}" data-k="type" aria-label="Formatting style for ${esc(c.name)}">
+        <td><select class="cfstyle" data-i="${i}" data-k="type" aria-label="Formatting style for ${esc(c.name)}">
           <option value=""${!r.type ? ' selected' : ''}>None</option>
           <option value="threshold"${r.type === 'threshold' ? ' selected' : ''}>Thresholds</option>
           <option value="scale"${r.type === 'scale' ? ' selected' : ''}>Color scale</option>
