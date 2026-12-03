@@ -7,7 +7,7 @@ All notable changes to Totals Table. Versions follow [Semantic Versioning](https
 From a review of 1.7.7 and 1.7.8.
 
 **Fixed**
-- Flag duplicates: the count now comes before the value ("×2 Atlanta"), so a narrow column can't cut it off and numbers stay lined up. Fit to contents leaves room for it.
+- Flag duplicates: the count now comes before the value ("×2 CA-2016-152156"), so a narrow column can't cut it off and numbers stay lined up. Fit to contents leaves room for it.
 - Flag duplicates: link cells keep the count and the screen reader text, and Excel matches link cells on their value, as on screen, not on a fixed link label. The same applies to colors by value.
 - Flag duplicates is no longer offered for date columns, which Excel couldn't flag.
 - Excel builds the duplicate count into the number format the same way as threshold symbols, and shows large counts with separators, as on screen.
@@ -22,7 +22,7 @@ From a review of 1.7.7 and 1.7.8.
 ## 1.7.8 (2026-12-03)
 
 **Added**
-- Flag duplicates (opt-in, Format → Formatting → Style): a value that appears more than once in the rows shown gets a light purple tint and its count, for example "AB-1043 ×2". Screen readers hear "Appears 2 times". Works on text and number columns; text matches ignoring capitals, blanks are never flagged, and the count follows filters and search. Excel shows the same tint and count. A column that flags duplicates always shows its values, even with "Show repeated values once" ticked.
+- Flag duplicates (opt-in, Format → Formatting → Style): a value that appears more than once in the rows shown gets a light purple tint and its count, for example "CA-2016-152156 ×2". Screen readers hear "Appears 2 times". Works on text and number columns; text matches ignoring capitals, blanks are never flagged, and the count follows filters and search. Excel shows the same tint and count. A column that flags duplicates always shows its values, even with "Show repeated values once" ticked.
 
 ## 1.7.7 (2026-12-01)
 
