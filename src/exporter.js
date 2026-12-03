@@ -152,6 +152,8 @@
         if (f.fill) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(f.fill) } };
         if (f.font) cell.font = Object.assign({}, cell.font, { color: { argb: argb(f.font) } });
         if (f.sym) cell.numFmt = withSymbol(c.excelFmt, f.sym);
+        // A duplicate keeps its value and shows its count after it, as on screen.
+        if (f.dup) cell.numFmt = c.isNum ? (c.excelFmt || 'General').split(';').map(sec => sec + '" ×' + f.dup + '"').join(';') : '@" ×' + f.dup + '"';
       });
     };
 

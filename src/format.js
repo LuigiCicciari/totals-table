@@ -278,6 +278,8 @@
       '</div><div class="hint">Matches the whole value shown in the cell, ignoring capitals. Values not listed stay plain.</div>';
   }
 
+  const DUPS_HINT = '<div class="hint">A value that appears more than once in the rows shown gets a light purple tint and its count, for example "×2". Text matches ignoring capitals. Values in this column always show, even with "Show repeated values once" ticked.</div>';
+
   function renderFormatting() {
     const nums = cols.map((c, i) => ({ c, i }));
     $('cfRows').innerHTML = nums.map(({ c, i }) => {
@@ -288,8 +290,9 @@
         <td><select class="cfstyle" data-i="${i}" data-k="type" aria-label="Formatting style for ${esc(c.name)}">
           <option value=""${r.type !== 'values' ? ' selected' : ''}>None</option>
           <option value="values"${r.type === 'values' ? ' selected' : ''}>Colors by value</option>
+          <option value="dups"${r.type === 'dups' ? ' selected' : ''}>Flag duplicates</option>
         </select></td>
-        <td>${r.type === 'values' ? valuesSettings(c, i, r) : '<span class="muted">—</span>'}</td>
+        <td>${r.type === 'values' ? valuesSettings(c, i, r) : r.type === 'dups' ? DUPS_HINT : '<span class="muted">—</span>'}</td>
       </tr>`;
       }
       return `<tr>
@@ -299,8 +302,9 @@
           <option value="threshold"${r.type === 'threshold' ? ' selected' : ''}>Thresholds</option>
           <option value="scale"${r.type === 'scale' ? ' selected' : ''}>Color scale</option>
           <option value="bars"${r.type === 'bars' ? ' selected' : ''}>Data bars</option>
+          <option value="dups"${r.type === 'dups' ? ' selected' : ''}>Flag duplicates</option>
         </select></td>
-        <td>${r.type ? cfSettings(c, i, r) : '<span class="muted">—</span>'}</td>
+        <td>${r.type === 'dups' ? DUPS_HINT : r.type ? cfSettings(c, i, r) : '<span class="muted">—</span>'}</td>
       </tr>`;
     }).join('') || '<tr><td colspan="3" class="muted">No columns on this table.</td></tr>';
   }
@@ -329,6 +333,7 @@
       r.type = el.value;
       delete r.totalsOnly;
       if (el.value === 'values') { cfg.cf[c.key] = { type: 'values', values: [{ v: '', color: 'red' }] }; renderFormatting(); return; }
+      if (el.value === 'dups') { cfg.cf[c.key] = { type: 'dups' }; renderFormatting(); return; }
       if (!r.better) r.better = 'higher';
       rerender = true;
     } else if (k === 'better') { r.better = el.value; rerender = true; }

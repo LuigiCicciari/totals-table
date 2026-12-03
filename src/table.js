@@ -12,7 +12,7 @@
   const MAX_LEVELS = 3;
   const NUL = '\u0000null';
   // Semantic version (MAJOR.MINOR.PATCH); see CHANGELOG.md. The ?v= tags in the HTML are only for browser caches.
-  const VERSION = '1.7.7';
+  const VERSION = '1.7.8';
   const calcKey = d => d.kind === 'rank' ? '__rank:' + (d.dir || 'desc') + ':' + d.src : d.kind === 'run' || d.kind === 'pgrp' ? '__' + d.kind + ':' + d.src : '__' + d.kind + ':' + d.src + '|' + d.other;
 
   function defaults() {
@@ -125,6 +125,8 @@
     word: { bad: 'Off target', warn: 'Watch', good: 'On target' },
     bar: '#A9CDEB'
   };
+  // Duplicate values get a lavender tint (dark text stays above 9:1) and a "×2" count, so color is never the only cue.
+  const DUP_BG = '#E4DAF5';
   const COUNT_SPEC = { cur: '', pct: false, dec: 0, group: true, scale: '', neg: 'minus' };
   // Colors for text values (for example Same Day in red). Tints keep the table's text readable; text colors read on white.
   const TEXT_COLORS = {
@@ -1109,6 +1111,8 @@
     // A group of one row has no subtotal row when the author turns that on; its row shows as if open.
     skipGroup(g) { return !!this.cfg.totals.skipSingle && !g.isOther && g.rows.length === 1; }
 
+    flagsDups(c) { const r = this.cfg.cf[c.key]; return !!(r && r.type === 'dups') && !(this.layout.cfOff || []).includes(c.key); }
+
     totalWord() { return this.cfg.totals.label || 'Total'; }
 
     // Data rows of groups in display order: nested groups in turn, and with Top N the top rows before Other's.
@@ -1340,6 +1344,13 @@
     computeCfStats(cols, idx) {
       this.cfStats = {};
       for (const c of cols) {
+        const dr = this.cfg.cf[c.key];
+        if (dr && dr.type === 'dups') {
+          const counts = new Map();
+          for (const i of idx) { const k = this.dupKey(c, i); if (k != null) counts.set(k, (counts.get(k) || 0) + 1); }
+          this.cfStats[c.key] = { counts };
+          continue;
+        }
         const rule = c.isNum && this.cfg.cf[c.key];
         if (!rule || (rule.type !== 'scale' && rule.type !== 'bars')) continue;
         const raw = this.store.raw[c.key];
@@ -1354,11 +1365,24 @@
       }
     }
 
+    // Duplicates match numbers by value and text by what the cell shows, ignoring capitals and outer spaces.
+    dupKey(c, i) {
+      if (c.isNum) { const v = this.store.raw[c.key][i]; return v === v ? v : null; }
+      const f = this.store.fmt[c.key][i];
+      return f == null || !String(f).trim() ? null : String(f).trim().toLowerCase();
+    }
+
     // Returns { style, cls, sym, word } for one numeric cell, or null when no formatting applies.
     cellFormat(c, v, isTotal) {
       const rule = this.cfg.cf[c.key];
       if (!rule || !rule.type || v == null || v !== v) return null;
       if ((this.layout.cfOff || []).includes(c.key)) return null;
+      if (rule.type === 'dups') {
+        const st = this.cfStats[c.key];
+        if (isTotal || !st) return null;
+        const n = st.counts.get(c.isNum ? v : String(v).trim().toLowerCase());
+        return n > 1 ? { style: 'background-color:' + DUP_BG + ';', cls: 'cf', fill: DUP_BG, dup: n, word: 'Appears ' + n.toLocaleString() + ' times' } : null;
+      }
       if (!c.isNum && rule.type !== 'values') return null;
       if (isTotal && R.isCountTotal(c.total)) return null;
       if (!isTotal && rule.totalsOnly) return null;
@@ -1403,6 +1427,7 @@
 
     cfInner(f, text) {
       if (!f || !f.word) return text;
+      if (f.dup) return `<span class="tp-sr">${f.word}: </span>` + text + `<span class="tp-dup" aria-hidden="true">×${f.dup.toLocaleString()}</span>`;
       return (f.sym ? `<span class="tp-sym tp-sym-${f.level}" aria-hidden="true">${f.sym}</span>` : '') + `<span class="tp-sr">${f.word}: </span>` + text;
     }
 
@@ -1412,6 +1437,7 @@
       if ((this.layout.cfOff || []).includes(c.key)) return '\nFormatting: hidden' + (this.canEditLayout() ? ' (column menu → Show formatting)' : '');
       if (r.type === 'bars') return '\nFormatting: data bars';
       if (r.type === 'values') return '\nFormatting: colors by value';
+      if (r.type === 'dups') return '\nFormatting: flags values that appear more than once';
       if (r.totalsOnly) return '\nFormatting: thresholds on totals and subtotals only';
       if (r.type === 'scale') return '\nFormatting: color scale' + (r.better === 'none' ? '' : r.better === 'lower' ? ', lower is better' : ', higher is better');
       const name = d => {
@@ -1555,7 +1581,7 @@
       // The first body row not hidden behind the sticky header.
       const topH = this.el.querySelector('.tp-top').offsetHeight;
       const firstVis = Math.max(0, Math.floor((this.scroller.scrollTop + topH - this.body.offsetTop) / rowH));
-      const repCols = cols.map(c => !c.isNum && !c.virtual && !!this.cfg.hideRepeats[c.key]);
+      const repCols = cols.map(c => !c.isNum && !c.virtual && !!this.cfg.hideRepeats[c.key] && !this.flagsDups(c));
       const anyRep = repCols.some(Boolean);
       // With repeated values shown once, the first row on screen always shows its values, so redraw when it changes.
       if (!force && start === this.rStart && end === this.rEnd && (!anyRep || firstVis === this.rFirst)) return;
@@ -1568,7 +1594,7 @@
       const nulls = cols.map(c => esc(this.nullFor(c)));
       const fmts = cols.map(c => st.fmt[c.key]);
       const links = cols.map(c => { const l = this.linkFor(c); return l ? { urls: st.fmt[l.urlKey], label: l.label } : null; });
-      const cfCols = cols.map(c => { const r = this.cfg.cf[c.key]; return !!(r && r.type && (c.isNum ? r.type !== 'values' : r.type === 'values')); });
+      const cfCols = cols.map(c => { const r = this.cfg.cf[c.key]; return !!(r && r.type && (c.isNum ? r.type !== 'values' : r.type === 'values' || r.type === 'dups')); });
       const reds = cols.map(c => !!(c.isNum && c.spec && c.spec.red));
       const rg = this.normRange();
       const q = this.search ? this.search.toLowerCase() : '';
@@ -3341,7 +3367,7 @@
       }
       return {
         sheetName: this.ws.name,
-        columns: cols.map(c => { const o = (!c.virtual && this.cfg.colFormat[c.key]) || {}; return { key: c.key, label: c.label, spec: c.spec, excelFmt: c.excelFmt, totalFmt: this.isCountCol(c) ? '#,##0' : null, hideRepeats: !c.isNum && !c.virtual && !!this.cfg.hideRepeats[c.key], width: c.w, isNum: c.isNum, align: o.align || null, bold: !!o.bold }; }),
+        columns: cols.map(c => { const o = (!c.virtual && this.cfg.colFormat[c.key]) || {}; return { key: c.key, label: c.label, spec: c.spec, excelFmt: c.excelFmt, totalFmt: this.isCountCol(c) ? '#,##0' : null, hideRepeats: !c.isNum && !c.virtual && !!this.cfg.hideRepeats[c.key] && !this.flagsDups(c), width: c.w, isNum: c.isNum, align: o.align || null, bold: !!o.bold }; }),
         style: this.cfg.style,
         rows,
         value,

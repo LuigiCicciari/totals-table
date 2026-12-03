@@ -2,6 +2,11 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.7.8 (2026-12-03)
+
+**Added**
+- Flag duplicates (opt-in, Format → Formatting → Style): a value that appears more than once in the rows shown gets a light purple tint and its count, for example "AB-1043 ×2". Screen readers hear "Appears 2 times". Works on text and number columns; text matches ignoring capitals, blanks are never flagged, and the count follows filters and search. Excel shows the same tint and count. A column that flags duplicates always shows its values, even with "Show repeated values once" ticked.
+
 ## 1.7.7 (2026-12-01)
 
 **Added**
