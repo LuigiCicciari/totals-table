@@ -12,7 +12,7 @@
   const MAX_LEVELS = 3;
   const NUL = '\u0000null';
   // Semantic version (MAJOR.MINOR.PATCH); see CHANGELOG.md. The ?v= tags in the HTML are only for browser caches.
-  const VERSION = '1.7.8';
+  const VERSION = '1.7.9';
   const calcKey = d => d.kind === 'rank' ? '__rank:' + (d.dir || 'desc') + ':' + d.src : d.kind === 'run' || d.kind === 'pgrp' ? '__' + d.kind + ':' + d.src : '__' + d.kind + ':' + d.src + '|' + d.other;
 
   function defaults() {
@@ -997,6 +997,7 @@
       this.groups = null;
       this.groupCols = gcs;
       this.topRoot = null;
+      this.runStart = new Set();
       if (!gcs.length) {
         if (!this.topNActive()) return idx;
         this.topRoot = this.topFor(idx, '', 0, cols);
@@ -1057,7 +1058,7 @@
           if (!this.skipGroup(g)) {
             disp.push(g);
             if (this.isCollapsed(g)) continue;
-          }
+          } else if (!g.children) this.runStart.add(g.rows[0]);
           if (g.children) walk(g.children);
           else this.emitTop(disp, g.top, g.rows);
         }
@@ -1109,7 +1110,7 @@
     }
 
     // A group of one row has no subtotal row when the author turns that on; its row shows as if open.
-    skipGroup(g) { return !!this.cfg.totals.skipSingle && !g.isOther && g.rows.length === 1; }
+    skipGroup(g) { return !!this.cfg.totals.skipSingle && !g.isOther && g.rows.length === 1 && !(g.top && g.top.node); }
 
     flagsDups(c) { const r = this.cfg.cf[c.key]; return !!(r && r.type === 'dups') && !(this.layout.cfOff || []).includes(c.key); }
 
@@ -1345,7 +1346,7 @@
       this.cfStats = {};
       for (const c of cols) {
         const dr = this.cfg.cf[c.key];
-        if (dr && dr.type === 'dups') {
+        if (dr && dr.type === 'dups' && !c.isDate && !this.store.dates[c.key]) {
           const counts = new Map();
           for (const i of idx) { const k = this.dupKey(c, i); if (k != null) counts.set(k, (counts.get(k) || 0) + 1); }
           this.cfStats[c.key] = { counts };
@@ -1427,7 +1428,7 @@
 
     cfInner(f, text) {
       if (!f || !f.word) return text;
-      if (f.dup) return `<span class="tp-sr">${f.word}: </span>` + text + `<span class="tp-dup" aria-hidden="true">×${f.dup.toLocaleString()}</span>`;
+      if (f.dup) return `<span class="tp-sr">${f.word}: </span><span class="tp-dup" aria-hidden="true">×${f.dup.toLocaleString()}</span>` + text;
       return (f.sym ? `<span class="tp-sym tp-sym-${f.level}" aria-hidden="true">${f.sym}</span>` : '') + `<span class="tp-sr">${f.word}: </span>` + text;
     }
 
@@ -1611,7 +1612,7 @@
       // match too). Group and Other rows, and the first row on screen, start a new run.
       const repMemo = new Map();
       const repHidden = r => {
-        if (!anyRep || r <= 0 || r >= total || r === firstVis) return null;
+        if (!anyRep || r <= 0 || r >= total || r === firstVis || (this.runStart && this.runStart.has(disp[r]))) return null;
         if (repMemo.has(r)) return repMemo.get(r);
         const d = disp[r], p = disp[r - 1];
         let out = null;
@@ -1657,7 +1658,10 @@
           let inner = v == null ? nulls[j] : this.cfInner(f, mark(j, v));
           const lk = links[j];
           const url = lk && this.safeUrl(lk.urls[d]);
-          if (url && (v != null || lk.label)) inner = `<a class="tp-link" tabindex="-1" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(url)}">${mark(j, lk.label || v)}</a>`;
+          if (url && (v != null || lk.label)) {
+            const a = `<a class="tp-link" tabindex="-1" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(url)}">${mark(j, lk.label || v)}</a>`;
+            inner = f && f.dup ? this.cfInner(f, a) : a;
+          }
           // A repeated value is hidden on screen but still read by screen readers.
           const rep = hid && hid[j];
           if (rep) inner = `<span class="tp-sr">${v == null ? nulls[j] : esc(v)}</span>`;
@@ -1914,6 +1918,8 @@
       let w = 0;
       const rows = this.view.idx;
       for (let k = 0; k < rows.length && k < 5000; k++) { const v = this.shownText(c, rows[k]); w = Math.max(w, width(v == null ? this.nullFor(c) : v)); }
+      const ds = this.flagsDups(c) && this.cfStats[c.key] && this.cfStats[c.key].counts;
+      if (ds) { let mx = 0; for (const n of ds.values()) if (n > mx) mx = n; if (mx > 1) w += width('×' + mx.toLocaleString()) + 6; }
       ctx.font = fontOf(this.el, 700);
       const tot = this.view.totals && this.view.totals[c.key];
       if (tot != null) w = Math.max(w, width(this.totText(c, tot)));
@@ -3295,7 +3301,7 @@
         config: this.cfg,
         sheet: this.ws.name,
         params: this.params.map(p => p.name),
-        columns: this.store.columns.filter(c => !c.virtual).map(c => { const p = this.paramFor(c); return { key: c.key, name: c.name, isNum: c.isNum, dataType: c.dataType, isUrl: !!c.isUrl, shown: p ? p.value : undefined }; })
+        columns: this.store.columns.filter(c => !c.virtual).map(c => { const p = this.paramFor(c); return { key: c.key, name: c.name, isNum: c.isNum, isDate: !!(c.isDate || this.store.dates[c.key]), dataType: c.dataType, isUrl: !!c.isUrl, shown: p ? p.value : undefined }; })
       });
       const url = new URL('format.html' + window.location.search, window.location.href).href;
       return tableau.extensions.ui.displayDialogAsync(url, payload, { width: 1100, height: 760 })
@@ -3355,7 +3361,7 @@
             const lv = sub ? g.level + (skip ? 0 : 1) : 0;
             if (g.children) walk(g.children, hid);
             else if (g.top && g.top.node) pushTop(g.top, lv, hid);
-            else for (const i of g.rows) rows.push({ type: 'data', i, level: lv, hidden: hid });
+            else for (const i of g.rows) rows.push(skip ? { type: 'data', i, level: lv, hidden: hid, newRun: true } : { type: 'data', i, level: lv, hidden: hid });
           }
         };
         walk(this.groups, false);

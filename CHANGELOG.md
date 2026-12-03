@@ -2,6 +2,23 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.7.9 (2026-12-03)
+
+From a review of 1.7.7 and 1.7.8.
+
+**Fixed**
+- Flag duplicates: the count now comes before the value ("×2 Atlanta"), so a narrow column can't cut it off and numbers stay lined up. Fit to contents leaves room for it.
+- Flag duplicates: link cells keep the count and the screen reader text, and Excel matches link cells on their value, as on screen, not on a fixed link label. The same applies to colors by value.
+- Flag duplicates is no longer offered for date columns, which Excel couldn't flag.
+- Excel builds the duplicate count into the number format the same way as threshold symbols, and shows large counts with separators, as on screen.
+- Leave out one-row subtotals: a group whose only row sits under Top N's "Other" keeps its subtotal row, so no "Other" row appears without its group.
+- Leave out one-row subtotals: with "Show repeated values once", a row from a left-out group starts a new run, as it would under a subtotal row, on screen and in Excel.
+- The totals label is cleaned of characters Excel can't store.
+
+**Wording**
+- Format: the duplicates note says which rows are counted, and the Formatting help mentions Flag duplicates.
+- README: lists the features tested in Tableau Cloud through 1.7.7.
+
 ## 1.7.8 (2026-12-03)
 
 **Added**

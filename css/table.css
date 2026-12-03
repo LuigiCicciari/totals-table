@@ -94,7 +94,7 @@ button, input, select { font: inherit; color: inherit; }
 .tp-wtd { font-size: 9px; font-weight: normal; opacity: .75; vertical-align: super; margin-left: 3px; }
 .tp-caret { display: inline-block; width: 14px; color: var(--tp-muted); }
 .tp-cnt { color: var(--tp-muted); font-weight: 400; }
-.tp-dup { margin-left: 6px; font-size: 0.85em; font-weight: 600; color: #5B21B6; }
+.tp-dup { margin-right: 6px; font-size: 0.85em; font-weight: 600; color: #5B21B6; }
 
 .tp-pop { position: fixed; z-index: 20; }
 .tp-menu { min-width: 170px; max-width: 340px; max-height: 70vh; overflow: auto; background: #fff; border: 1px solid var(--tp-line-strong); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.15); padding: 4px; display: flex; flex-direction: column; }

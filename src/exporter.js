@@ -130,14 +130,14 @@
       const rest = sec.slice(lead.length);
       return lead + (rest.startsWith('"') ? '"' + sym + ' ' + rest.slice(1) : '"' + sym + ' "' + rest);
     }).join(';');
-    const applyFormat = (row, values, isTotal) => {
+    const applyFormat = (row, values, isTotal, src) => {
       if (!snap.format) return;
       const fs = cols.map((c, k) => {
         let v = values[k];
         if (c.isNum) { if (typeof v !== 'number') return null; }
         else {
-          // Text columns can be colored by value; a link cell is matched on its text.
-          if (v && typeof v === 'object') v = v.text;
+          // A link cell is matched on its own value, as on screen, not on a fixed link label.
+          if (v && typeof v === 'object') v = src && src[k] && src[k].kind === 'link' && src[k].csv != null ? src[k].csv : v.text;
           if (typeof v !== 'string' || !v) return null;
         }
         return snap.format(c, v, isTotal);
@@ -152,8 +152,8 @@
         if (f.fill) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(f.fill) } };
         if (f.font) cell.font = Object.assign({}, cell.font, { color: { argb: argb(f.font) } });
         if (f.sym) cell.numFmt = withSymbol(c.excelFmt, f.sym);
-        // A duplicate keeps its value and shows its count after it, as on screen.
-        if (f.dup) cell.numFmt = c.isNum ? (c.excelFmt || 'General').split(';').map(sec => sec + '" ×' + f.dup + '"').join(';') : '@" ×' + f.dup + '"';
+        // A duplicate keeps its value and shows its count in front of it, as on screen.
+        if (f.dup) cell.numFmt = withSymbol(c.isNum ? c.excelFmt : '@', '×' + f.dup.toLocaleString());
       });
     };
 
@@ -185,7 +185,7 @@
       }
     }
     styleRow(ws.addRow(cols.map(c => cleanText(c.label))), 'header');
-    const word = snap.totalsWord || 'Total';
+    const word = cleanText(snap.totalsWord || 'Total');
     if (top) { const totVals = totalsValues(snap.totals, word); const tr = ws.addRow(totVals); styleRow(tr, 'totals'); applyFormat(tr, totVals, true); countFormats(tr); labelFirst(tr, snap.totals, word); }
     const firstData = ws.rowCount + 1;
     const dataRows = [];
@@ -201,8 +201,10 @@
         if (r.level) gr.outlineLevel = r.level;
         if (r.hidden) gr.hidden = true;
       } else {
-        const vals = cols.map(c => xlCell(snap.value(c, r.i), c));
+        const src = cols.map(c => snap.value(c, r.i));
+        const vals = src.map((x, k) => xlCell(x, cols[k]));
         let shown = vals;
+        if (r.newRun) prevVals = null;
         if (anyRep && prevVals) {
           let chain = true;
           shown = vals.map((v, k) => { if (cols[k].isNum) return v; chain = chain && same(v, prevVals[k]); return rep[k] && chain ? null : v; });
@@ -212,7 +214,7 @@
         dataRows.push(ws.rowCount);
         shown.forEach((v, k) => { if (v && v.hyperlink) row.getCell(k + 1).font = { color: { argb: 'FF0563C1' }, underline: true }; });
         cols.forEach((c, k) => { if (c.bold) { const cell = row.getCell(k + 1); cell.font = Object.assign({}, cell.font, { bold: true }); } });
-        applyFormat(row, vals, false);
+        applyFormat(row, vals, false, src);
         if (outline && r.level) {
           row.outlineLevel = r.level;
           if (r.hidden) row.hidden = true;

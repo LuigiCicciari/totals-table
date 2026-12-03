@@ -278,7 +278,7 @@
       '</div><div class="hint">Matches the whole value shown in the cell, ignoring capitals. Values not listed stay plain.</div>';
   }
 
-  const DUPS_HINT = '<div class="hint">A value that appears more than once in the rows shown gets a light purple tint and its count, for example "×2". Text matches ignoring capitals. Values in this column always show, even with "Show repeated values once" ticked.</div>';
+  const DUPS_HINT = '<div class="hint">A value that appears more than once gets a light purple tint and its count, for example "×2". It counts the rows that match the current filters and search, including rows inside closed groups or under Other. Text matches ignoring capitals. Values in this column always show, even with "Show repeated values once" ticked.</div>';
 
   function renderFormatting() {
     const nums = cols.map((c, i) => ({ c, i }));
@@ -288,11 +288,11 @@
         return `<tr>
         <td class="name" title="${esc(c.key)}">${esc(c.name)}</td>
         <td><select class="cfstyle" data-i="${i}" data-k="type" aria-label="Formatting style for ${esc(c.name)}">
-          <option value=""${r.type !== 'values' ? ' selected' : ''}>None</option>
+          <option value=""${!r.type ? ' selected' : ''}>None</option>
           <option value="values"${r.type === 'values' ? ' selected' : ''}>Colors by value</option>
-          <option value="dups"${r.type === 'dups' ? ' selected' : ''}>Flag duplicates</option>
+          ${c.isDate ? '' : `<option value="dups"${r.type === 'dups' ? ' selected' : ''}>Flag duplicates</option>`}
         </select></td>
-        <td>${r.type === 'values' ? valuesSettings(c, i, r) : r.type === 'dups' ? DUPS_HINT : '<span class="muted">—</span>'}</td>
+        <td>${r.type === 'values' ? valuesSettings(c, i, r) : r.type === 'dups' && !c.isDate ? DUPS_HINT : '<span class="muted">—</span>'}</td>
       </tr>`;
       }
       return `<tr>
