@@ -1,8 +1,47 @@
 # Totals Table (Tableau viz extension)
 
-A fast table for Tableau worksheets, with correct totals for ratio columns, headers that follow parameters, and clean Excel or CSV downloads. It is plain HTML and JavaScript with no build step. Data never leaves the viewer's browser.
+A fast table for Tableau worksheets, with correct totals for ratio columns, subtotals, conditional formatting, headers that follow parameters, and clean Excel or CSV downloads. It is plain HTML and JavaScript with no build step. Data never leaves the viewer's browser.
 
-## Features
+<!-- Screenshot goes here: a Superstore table with subtotals and a Profit Ratio total, saved as screenshot.png in this folder. -->
+
+## Why
+
+Many tables add up every column. That works for Sales, but not for a ratio. Two orders with different Profit Ratios don't total to their sum, or even to their average:
+
+| | Sales | Profit | Profit Ratio |
+|---|---:|---:|---:|
+| Order A | $100 | $10 | 10% |
+| Order B | $300 | $60 | 20% |
+| Sum of the ratios | | | 30% (wrong) |
+| Average of the ratios | | | 15% (wrong) |
+| **Totals Table** | **$400** | **$70** | **17.5%** (Profit ÷ Sales) |
+
+Totals Table totals a ratio from its parts, at every level of subtotals, and lets you pick how each other column totals.
+
+## Highlights
+
+- Correct totals: ratios total from their parts; any column can total as a sum, average, median, min, max, count, distinct count or weighted average, or not at all
+- Up to three levels of collapsible subtotals, top or bottom N with an "Other" row, % of total, % of group, rank, running totals and column comparisons
+- Conditional formatting in colorblind-safe colors: thresholds with ✓ ! ✕ symbols, color scales, data bars, colors by value and duplicate flags
+- Headers that follow parameters, and columns that hide themselves for chosen parameter values
+- Viewers can sort, filter, search, freeze, resize and save their own layouts
+- Excel downloads that match the screen (real numbers, colors, subtotal outline) and raw CSV for further work
+- Keyboard navigation and screen-reader support
+- Runs entirely in the browser: no data leaves the dashboard, and there are no analytics or cookies
+
+## Get started
+
+**Requirements:** Tableau 2024.2 or later (Desktop, Server or Cloud), which added viz extensions.
+
+1. Download [TotalsTable.trex](TotalsTable.trex) from this repository. It's a small manifest that points to the hosted copy on GitHub Pages, so there is nothing to install.
+2. In a worksheet, open the Marks card type menu, choose **Add Extension** → **Access Local Viz Extensions**, and pick the `.trex`. Tableau keeps the extension's address in the workbook, so the `.trex` is only needed when adding it.
+3. Drag fields onto **Detail** in the order you want the columns. Fields that are only on **Tooltip** are left out of the table. Open the settings with **Format Extension** on the Marks card, or the gear icon. Settings are saved in the workbook.
+
+On Tableau Cloud or Tableau Server, a site admin must first add `https://luigicicciari.github.io/totals-table/index.html` to the allowed extensions.
+
+To swap an existing table viz extension for this one, duplicate the worksheet and change the Marks card type on the copy. Detail-shelf fields carry over; column widths, order and names need setting again.
+
+## All features
 
 **Table**
 - Columns: drag to reorder, move first/left/right/last, hide, show/hide picker, resize (double-click a header's right edge to fit the contents), rename/reset name
@@ -27,7 +66,7 @@ A fast table for Tableau worksheets, with correct totals for ratio columns, head
 - Right-click to copy cells, cells with headers, or the whole table (data rows only, in on-screen order). Tableau Desktop keeps Ctrl+C for itself, so right-click is the reliable way
 - Tableau tooltips on hover, mark selection on click (Ctrl/Cmd-click adds), so dashboard actions keep working. Click the row again, click any empty space in the table, or press Esc to clear the selection
 - Only the rows on screen are drawn, so large tables scroll smoothly. Rows appear while the rest are still loading
-- The info icon shows the version Tableau is running, such as "Totals Table 1.7.6" (so you can tell when an update has reached Cloud; see [CHANGELOG.md](CHANGELOG.md) for what changed in each version), and load timing, split into Tableau query time and load/draw time
+- The info icon shows the version Tableau is running, such as "Totals Table 1.7.13" (so you can tell when an update has reached Cloud; see [CHANGELOG.md](CHANGELOG.md) for what changed in each version), and load timing, split into Tableau query time and load/draw time
 - Column descriptions (optional, Format → Columns & totals, under each header name): a short note such as "Profit after discounts" shows in the header tooltip and is read by screen readers. For a column whose header follows a parameter, describe the column in general, since the same note shows for every field it switches to
 - Show repeated values once (opt-in per text column, Format → Columns & totals): like a printed report, Region shows "West" on the first of its rows and is blank below it, with no line through the block. A value only hides when every ticked column to its left also repeats, so "Oregon" still shows under West. Group rows start a new block, and the first row on screen always shows its values while scrolling. Screen readers, copy and Keep only still use every value. Excel matches the screen (blank repeats, so Excel's filter buttons are left off, as with subtotals); CSV keeps every value
 - Hovering a header shows its name, how it totals when that isn't a plain sum (for example "Profit ÷ Sales" for Profit Ratio, taken from the totals rules), and its sort. The column menu adds the total and any formatting rule (authors also see the original field name)
@@ -120,17 +159,7 @@ This example uses fields from Tableau's Superstore sample data, where `Orders` i
 - A column whose header follows a parameter matches rules on the header it shows first, then on its field name. If "Column 1" shows Profit Ratio, it totals as Profit ÷ Sales, and when the parameter switches it to Discount, it averages. A ratio part can also be a column whose header shows that name
 - A rule can add an optional `format`, which the column uses alongside its total: `{ "when": { "equals": "Profit Ratio" }, "total": { ... }, "format": { "kind": "percent", "dec": 1 } }`. Keys are `kind` (`number`, `currency`, `percent`), `dec` (0 to 20), `units` (`none`, `K`, `M`, `B`, `auto`) and `neg` (`minus`, `parens`, `red`, `redparens`). Anything set for the column in Format wins over the rule. This is most useful for parameter-driven columns, where one column shows different fields
 
-## Adding it to a worksheet
-
-Tableau adds a viz extension from a `.trex` manifest that points to where the extension is hosted. Download [TotalsTable.trex](TotalsTable.trex) from this repository (it points to the hosted copy on GitHub Pages, so there is nothing to install). In a worksheet, open the Marks card type menu, choose **Add Extension** → **Access Local Viz Extensions**, and pick the `.trex`. Tableau copies the extension's address into the workbook, so the `.trex` is only needed when adding it.
-
-Drag fields onto **Detail** in the order you want the columns. Fields that are only on **Tooltip** are left out of the table. Use **Format Extension** on the Marks card, or the gear icon, to open the settings. Settings are saved in the workbook.
-
-To swap an existing table viz extension for this one, duplicate the worksheet and change the Marks card type on the copy. Detail-shelf fields carry over; column widths, order and names need setting again.
-
-On Tableau Cloud, a site admin must add the extension's address to the site's allowed extensions.
-
-### Hosting your own copy
+## Hosting your own copy
 
 Some organizations don't allow extensions that load from outside their network, for example on Tableau Server behind a firewall. Totals Table is a set of static files with no server code, and it makes no network calls of its own: everything it needs, including the Excel library, loads from its own folder, and data never leaves Tableau and the viewer's browser. To host it yourself:
 
@@ -142,11 +171,17 @@ Your copy only changes when you copy newer files to it. The version shows in the
 
 ## Status
 
-Tested in Tableau Desktop and Tableau Cloud: loading and field carry-over, parameter headers and hide-when rules, freezing, single and multi-column sorting, filters, search and Keep only / Exclude, column dragging, totals and up to three levels of subtotals, collapsing, top and bottom N with Other rows, values shown last, % of total, rank, running total and compare columns, column stats, links, conditional formatting, table style and column formats, group headers, right-click copy, Excel and CSV downloads, viewer layouts and saved layouts with export and import, Tableau tooltips, and mark selection. Keyboard navigation (1.7.0) is tested in Tableau Cloud. Features added in 1.7.3 to 1.7.7 are tested in Tableau Cloud: column descriptions, colors by value, whole-row colors, totals-only formatting, median and count totals, showing repeated values once, the Download info tab, the totals label and leaving out one-row subtotals. Rules that follow parameter-driven headers (1.7.2) and duplicate flags (1.7.8) are tested in the test table; Tableau Cloud checks are still to do.
+Tested in Tableau Desktop and Tableau Cloud with each release. Rules that follow parameter-driven headers (1.7.2) and features added from 1.7.8 on are tested outside Tableau so far; Tableau Cloud checks are in progress. [CHANGELOG.md](CHANGELOG.md) lists every change.
 
 ## Privacy
 
 Data never leaves the browser, and there are no analytics or cookies. See [PRIVACY.md](PRIVACY.md).
+
+## Support
+
+Found a problem or have an idea? Open an issue on GitHub with your Tableau version (Desktop, Server or Cloud), your browser, what you did and what you expected. A screenshot helps. Please leave out any confidential data. Support is best effort, from one maintainer.
+
+To report a security problem, email tableau@cicciari.com instead of opening a public issue.
 
 ## Versions
 
