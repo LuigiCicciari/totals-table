@@ -12,7 +12,7 @@
   const MAX_LEVELS = 3;
   const NUL = '\u0000null';
   // Semantic version (MAJOR.MINOR.PATCH); see CHANGELOG.md. The ?v= tags in the HTML are only for browser caches.
-  const VERSION = '1.7.9';
+  const VERSION = '1.7.10';
   const calcKey = d => d.kind === 'rank' ? '__rank:' + (d.dir || 'desc') + ':' + d.src : d.kind === 'run' || d.kind === 'pgrp' ? '__' + d.kind + ':' + d.src : '__' + d.kind + ':' + d.src + '|' + d.other;
 
   function defaults() {
@@ -3430,6 +3430,9 @@
       const params = {};
       this.params.forEach(p => { params[p.name] = p.value; });
       const name = TPExport.buildFileName(this.cfg.export.filename, { sheet: this.ws.name, params }, kind);
+      // The progress in the toolbar already shows a download is being prepared.
+      if (this.exporting) return;
+      this.exporting = true;
       try {
         this.setStatus('Preparing ' + (kind === 'csv' ? 'CSV' : 'Excel') + '…');
         await new Promise(r => setTimeout(r, 0));
@@ -3438,13 +3441,17 @@
           blob = new Blob([TPExport.buildCsv(this.snapshot(false))], { type: 'text/csv;charset=utf-8' });
         } else {
           await loadScript('lib/exceljs.min.js?v=4.4.0', () => window.ExcelJS);
-          const buf = await TPExport.buildXlsx(this.snapshot(this.cfg.export.excelTotals), window.ExcelJS);
+          const snap = this.snapshot(this.cfg.export.excelTotals);
+          snap.onProgress = f => this.setStatus('Preparing Excel… ' + Math.round(f * 100) + '%');
+          const buf = await TPExport.buildXlsx(snap, window.ExcelJS);
           blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
         }
         saveBlob(blob, name);
         this.flashOk('Downloaded ' + name + ' (' + ((performance.now() - t0) / 1000).toFixed(1) + 's)');
       } catch (e) {
         this.flash('Download failed: ' + ((e && e.message) || e));
+      } finally {
+        this.exporting = false;
       }
     }
   }

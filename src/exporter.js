@@ -5,7 +5,7 @@
   'use strict';
 
   const MAX_CELL = 32767;
-  const BAD_XML = /[\x00-\x08\x0B\x0C\x0E-\x1F￾￿]/g;
+  const BAD_XML = /[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g;
 
   function pad(n) { return (n < 10 ? '0' : '') + n; }
 
@@ -189,7 +189,13 @@
     if (top) { const totVals = totalsValues(snap.totals, word); const tr = ws.addRow(totVals); styleRow(tr, 'totals'); applyFormat(tr, totVals, true); countFormats(tr); labelFirst(tr, snap.totals, word); }
     const firstData = ws.rowCount + 1;
     const dataRows = [];
+    // Large tables are built in chunks so the page stays responsive and can show progress.
+    let done = 0;
     for (const r of snap.rows) {
+      if (++done % 2000 === 0) {
+        if (snap.onProgress) snap.onProgress(done / snap.rows.length);
+        await new Promise(res => setTimeout(res, 0));
+      }
       if (r.type === 'group') {
         prevVals = null;
         if (!keepGroup(r)) continue;

@@ -2,6 +2,15 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.7.10 (2026-12-04)
+
+From an outside review.
+
+**Fixed**
+- Excel downloads of large tables no longer freeze the page. The file is built in chunks and the toolbar shows "Preparing Excel… 45%" as it goes. On 40,000 rows and 15 columns, the longest pause went from about 4 seconds to under 2 (the last step, compressing the file, can't be split). A second click while a download is being prepared is ignored.
+- The pages no longer use an inline script, so a server with a strict Content Security Policy (script-src 'self') shows no error.
+- Two invisible characters in the code that cleans Excel text are now written as escape codes, so an editor or tool can't silently change them.
+
 ## 1.7.9 (2026-12-03)
 
 From a review of 1.7.7 and 1.7.8.
