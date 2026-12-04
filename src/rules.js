@@ -172,9 +172,10 @@
       const n = picked ? { c: picked.num } : byName(t.numerator);
       const d = picked ? { c: picked.den } : byName(t.denominator);
       const num = n.c, den = d.c;
-      const out = { type: 'ratio', source, label, numKey: num && num.key, denKey: den && den.key, multiplier: Number(t.multiplier) || 1, numerator: t.numerator, denominator: t.denominator };
+      const out = { type: 'ratio', source, label, numKey: num && num.key, denKey: den && den.key, multiplier: safeMultiplier(t.multiplier), numerator: t.numerator, denominator: t.denominator };
       const unclear = n.unclear || d.unclear;
       if (unclear) out.problem = 'More than one number column is named "' + unclear + '". Choose this total\'s fields in Format';
+      else if (!t.numerator || !t.denominator) out.problem = 'Choose both fields for this ratio';
       else if (!num || !den) out.problem = 'Needs ' + (!num ? '"' + t.numerator + '"' : '') + (!num && !den ? ' and ' : '') + (!den ? '"' + t.denominator + '"' : '') + ' on the Detail shelf';
       const chose = [n.chose && num, d.chose && den].filter(Boolean);
       if (!unclear && chose.length) out.note = chose.map(c => 'More than one number column is named "' + c.name + '", so ' + c.key + ' is used.').join(' ') + ' To choose another, set this total in Format.';
@@ -184,7 +185,7 @@
       if (override.type === 'ratio') {
         const num = nums.find(c => c.key === override.numKey) || null;
         const den = nums.find(c => c.key === override.denKey) || null;
-        return fromSpec({ type: 'ratio', numerator: num ? num.name : override.numKey, denominator: den ? den.name : override.denKey, multiplier: override.multiplier }, 'override', undefined, { num, den });
+        return fromSpec({ type: 'ratio', numerator: num ? num.name : override.numKey || '', denominator: den ? den.name : override.denKey || '', multiplier: override.multiplier }, 'override', undefined, { num, den });
       }
       return { type: override.type, source: 'override' };
     }
@@ -214,7 +215,9 @@
       case 'none': return 'No total';
       case 'wavg': return 'Average weighted by ' + nameOf(t.weightKey);
       case 'ratio': {
-        const base = (t.numKey ? nameOf(t.numKey) : t.numerator) + ' ÷ ' + (t.denKey ? nameOf(t.denKey) : t.denominator);
+        const a = t.numKey ? nameOf(t.numKey) : t.numerator, b = t.denKey ? nameOf(t.denKey) : t.denominator;
+        if (!a && !b) return 'Ratio';
+        const base = (a || '…') + ' ÷ ' + (b || '…');
         return base + (t.multiplier && t.multiplier !== 1 ? ' × ' + t.multiplier : '');
       }
       default: return '';
@@ -294,6 +297,9 @@
   const SCALE = { K: 1e3, M: 1e6, B: 1e9 };
   // Separators and currency placement, set only for formats that aren't US style.
   const LOCALE_KEYS = ['dsep', 'gsep', 'curPost', 'curSp', 'pctSp'];
+  // A ratio multiplier must be a positive, finite number; anything else means 1.
+  function safeMultiplier(m) { const n = Number(m); return n > 0 && isFinite(n) ? n : 1; }
+
   function localeOf(spec) { const o = {}; if (spec) for (const k of LOCALE_KEYS) if (spec[k] !== undefined) o[k] = spec[k]; return o; }
 
   // US-style values ("$1,234.56") are read first. Others ("1.234,56 €", "12,5 %", "1 234,56", "CHF 1'234.50") are read
@@ -498,6 +504,7 @@
     computeTotal,
     parseFormatted,
     localeOf,
+    safeMultiplier,
     inferSpec,
     formatNumber,
     excelNumFmt,

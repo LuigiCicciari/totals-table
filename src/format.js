@@ -221,7 +221,10 @@
     }
     const o = Object.assign({ type: 'auto' }, cfg.totalOverrides[c.key]);
     if (k === 'total') o.type = el.value;
-    else if (k === 'multiplier') o.multiplier = Number(el.value) || 1;
+    else if (k === 'multiplier') {
+      o.multiplier = R.safeMultiplier(el.value);
+      if (e.type === 'change' && el.value !== String(o.multiplier)) el.value = o.multiplier;
+    }
     else o[k] = el.value;
     if (o.type === 'auto') delete cfg.totalOverrides[c.key]; else cfg.totalOverrides[c.key] = o;
     if (k === 'total') renderColumns();

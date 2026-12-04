@@ -2,6 +2,14 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.7.13 (2026-12-04)
+
+From an outside review.
+
+**Fixed**
+- A ratio total's multiplier in Format must be a positive number. A value like "-5" or "1e999" used to flip the total's sign or leave it blank; it now counts as 1, and the box shows 1 when you leave it. Settings saved in a workbook are checked the same way when it opens.
+- Format: picking "Ratio" as a total before choosing its two fields showed "undefined ÷ undefined" and asked for "undefined" on the Detail shelf. It now reads "Ratio", or "Profit ÷ …" with one field chosen, and says "Choose both fields for this ratio".
+
 ## 1.7.12 (2026-12-04)
 
 From an outside review.
