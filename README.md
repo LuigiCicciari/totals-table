@@ -183,6 +183,10 @@ Found a problem or have an idea? Open an issue on GitHub with your Tableau versi
 
 To report a security problem, email tableau@cicciari.com instead of opening a public issue.
 
+## License
+
+Free and open source under the [MIT License](LICENSE): use it, change it and share it, including at work, as long as the copyright notice stays with it. Bundled libraries keep their own licenses (see Libraries below).
+
 ## Versions
 
 Versions follow Semantic Versioning (MAJOR.MINOR.PATCH). [CHANGELOG.md](CHANGELOG.md) lists what changed in each one.
