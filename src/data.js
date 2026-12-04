@@ -95,6 +95,10 @@
           }
         }
       }
+      // A column whose values never show a separator (small whole numbers) follows the separators of the others,
+      // so its totals read "1.444" in a table formatted like "3.021,71 €".
+      const loc = this.columns.map(c => c.isNum && c.spec).find(s => s && s.dsep);
+      if (loc) for (const c of this.columns) if (c.isNum && c.spec && c.spec.dsep === undefined) { c.spec.dsep = loc.dsep; c.spec.gsep = loc.gsep; }
     }
   }
 

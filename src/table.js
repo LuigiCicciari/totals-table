@@ -12,7 +12,7 @@
   const MAX_LEVELS = 3;
   const NUL = '\u0000null';
   // Semantic version (MAJOR.MINOR.PATCH); see CHANGELOG.md. The ?v= tags in the HTML are only for browser caches.
-  const VERSION = '1.7.10';
+  const VERSION = '1.7.11';
   const calcKey = d => d.kind === 'rank' ? '__rank:' + (d.dir || 'desc') + ':' + d.src : d.kind === 'run' || d.kind === 'pgrp' ? '__' + d.kind + ':' + d.src : '__' + d.kind + ':' + d.src + '|' + d.other;
 
   function defaults() {
@@ -522,9 +522,10 @@
       for (const d of defs) {
         if (st.columns.some(c => c.key === d.key)) continue;
         const src = this.colDef(d.src);
-        const spec = d.kind === 'pct' || d.kind === 'pgrp' ? { cur: '', pct: true, dec: 2, group: false, scale: '', neg: 'minus' }
-          : d.kind === 'pdiff' ? { cur: '', pct: true, dec: 1, group: false, scale: '', neg: 'minus' }
-          : d.kind === 'rank' ? { cur: '', pct: false, dec: 0, group: true, scale: '', neg: 'minus' } : src.spec;
+        const loc = R.localeOf(src.spec);
+        const spec = d.kind === 'pct' || d.kind === 'pgrp' ? Object.assign({ cur: '', pct: true, dec: 2, group: false, scale: '', neg: 'minus' }, loc, { curPost: false, curSp: '' })
+          : d.kind === 'pdiff' ? Object.assign({ cur: '', pct: true, dec: 1, group: false, scale: '', neg: 'minus' }, loc, { curPost: false, curSp: '' })
+          : d.kind === 'rank' ? Object.assign({ cur: '', pct: false, dec: 0, group: true, scale: '', neg: 'minus' }, loc, { curPost: false, curSp: '' }) : src.spec;
         const excelFmt = d.kind === 'pct' || d.kind === 'pgrp' ? '0.00%;-0.00%' : d.kind === 'pdiff' ? '0.0%;-0.0%' : d.kind === 'rank' ? '#,##0' : src.excelFmt;
         const col = { key: d.key, name: '', virtual: true, vkind: d.kind, srcKey: d.src, otherKey: d.other, dir: d.dir, isNum: true, dataType: 'float', spec, excelFmt, ownSpec: spec, ownExcel: excelFmt };
         st.columns.push(col);
@@ -959,7 +960,7 @@
     hasTotal(c) { return c.isNum || R.isCountTotal(c.total); }
 
     // Counts are whole numbers, whatever the column's own format.
-    totText(c, v) { return R.formatNumber(v, this.isCountCol(c) ? COUNT_SPEC : c.spec); }
+    totText(c, v) { return R.formatNumber(v, this.isCountCol(c) ? Object.assign({}, COUNT_SPEC, R.localeOf(c.spec)) : c.spec); }
 
     // A count total, or a difference between two count totals: both are whole numbers.
     isCountCol(c) {

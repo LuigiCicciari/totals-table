@@ -70,7 +70,7 @@ A fast table for Tableau worksheets, with correct totals for ratio columns, head
 - Excel, CSV or both (both shows a small menu)
 - What is on screen: visible columns, in order, with the current sort and filters
 - Links come out as clickable hyperlinks in Excel and as plain text or addresses in CSV
-- Excel: plain values, never formulas; Tableau's number formats carried over ($, %, thousands, decimals, K/M/B); real dates, including text columns that hold ISO dates (such as `STR([Date])`); bold header and totals; frozen header and frozen columns
+- Excel: plain values, never formulas; Tableau's number formats carried over ($, %, thousands, decimals, K/M/B), including non-US styles such as "1.234,56 €"; real dates, including text columns that hold ISO dates (such as `STR([Date])`); bold header and totals; frozen header and frozen columns
 - CSV: raw data only. Every row, never totals or subtotals. UTF-8, numbers at full value (not rounded to what the table shows) so pivots and recalculated ratios match the dashboard, the same values the Excel download stores, dates as `yyyy-mm-dd` (date-times as `yyyy-mm-dd hh:mm:ss`)
 - Excel's totals row and subtotal rows can each be left out (Format → Download)
 - Collapsed subtotal groups never hide rows from a download. In Excel, subtotal rows sit above their rows, grouped with Excel's +/- outline (one outline level per subtotal level, so Excel's 1 2 3 buttons collapse to each level), and groups collapsed in the table start collapsed in the file
@@ -143,6 +143,10 @@ Your copy only changes when you copy newer files to it. The version shows in the
 ## Status
 
 Tested in Tableau Desktop and Tableau Cloud: loading and field carry-over, parameter headers and hide-when rules, freezing, single and multi-column sorting, filters, search and Keep only / Exclude, column dragging, totals and up to three levels of subtotals, collapsing, top and bottom N with Other rows, values shown last, % of total, rank, running total and compare columns, column stats, links, conditional formatting, table style and column formats, group headers, right-click copy, Excel and CSV downloads, viewer layouts and saved layouts with export and import, Tableau tooltips, and mark selection. Keyboard navigation (1.7.0) is tested in Tableau Cloud. Features added in 1.7.3 to 1.7.7 are tested in Tableau Cloud: column descriptions, colors by value, whole-row colors, totals-only formatting, median and count totals, showing repeated values once, the Download info tab, the totals label and leaving out one-row subtotals. Rules that follow parameter-driven headers (1.7.2) and duplicate flags (1.7.8) are tested in the test table; Tableau Cloud checks are still to do.
+
+## Privacy
+
+Data never leaves the browser, and there are no analytics or cookies. See [PRIVACY.md](PRIVACY.md).
 
 ## Versions
 

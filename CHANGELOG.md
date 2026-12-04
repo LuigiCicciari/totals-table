@@ -2,6 +2,13 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.7.11 (2026-12-04)
+
+**Added**
+- Number formats from outside the US are kept. A workbook showing "1.234,56 €", "1 234,56 €", "12,5 %" or "CHF 1'234.50" gets totals, subtotals and Excel downloads in the same style: the same decimal and thousands separators, the currency before or after the number, and the same spacing. When a value like "1.234" could be read either way, the underlying number decides. A column whose values never show a separator (small whole numbers) follows the other columns, and count, % of total, rank and difference columns follow the column they come from. US formats are unchanged.
+- A new icon: a flamingo standing on the totals row.
+- PRIVACY.md describes what the extension does with data: it stays in the browser, nothing is sent anywhere, and there are no analytics or cookies.
+
 ## 1.7.10 (2026-12-04)
 
 From an outside review.

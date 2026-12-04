@@ -292,8 +292,75 @@
 
   const NUM_RE = /^(\()?\s*(-)?\s*([$€£¥])?\s*(-)?\s*(\d{1,3}(?:,\d{3})+|\d+)?(?:\.(\d+))?\s*([KMB])?\s*(%)?\s*(\))?$/;
   const SCALE = { K: 1e3, M: 1e6, B: 1e9 };
+  // Separators and currency placement, set only for formats that aren't US style.
+  const LOCALE_KEYS = ['dsep', 'gsep', 'curPost', 'curSp', 'pctSp'];
+  function localeOf(spec) { const o = {}; if (spec) for (const k of LOCALE_KEYS) if (spec[k] !== undefined) o[k] = spec[k]; return o; }
 
-  function parseFormatted(fv) {
+  // US-style values ("$1,234.56") are read first. Others ("1.234,56 €", "12,5 %", "1 234,56", "CHF 1'234.50") are read
+  // with their own separators and currency position; when "1.234" could be either, the raw number decides.
+  function parseFormatted(fv, raw) {
+    const us = parseUS(fv);
+    if (us && (raw === undefined || closeEnough(us.value, raw, us.spec))) return us;
+    const alt = parseIntl(fv, raw);
+    return alt || us;
+  }
+
+  const SEP = ".,'\u00A0\u202F ";
+  const SPACE = /^[ \u00A0\u202F]$/;
+  function parseIntl(fv, raw) {
+    if (typeof fv !== 'string') return null;
+    let s = fv.trim().replace(/\u2212/g, '-');
+    if (!s) return null;
+    let paren = false, neg = false, pct = false, pctSp = '', cur = '', curPost = false, curSp = '', scale = '';
+    if (/^\(.*\)$/.test(s)) { paren = true; s = s.slice(1, -1).trim(); }
+    const strip = () => { let m; if ((m = s.match(/^-\s*/)) || (m = s.match(/\s*-$/))) { neg = true; s = m.index ? s.slice(0, m.index) : s.slice(m[0].length); return true; } return false; };
+    strip();
+    let m = s.match(/([ \u00A0\u202F]?)%$/);
+    if (m) { pct = true; pctSp = m[1]; s = s.slice(0, m.index); }
+    m = s.match(/^([^\d\s.,'\u00A0\u202F%()-]+)([ \u00A0\u202F]?)/);
+    if (m) { cur = m[1]; curSp = m[2]; s = s.slice(m[0].length); }
+    else {
+      m = s.match(/([ \u00A0\u202F]?)([^\d\s.,'\u00A0\u202F%()-]+)$/);
+      if (m && !m[1] && SCALE[m[2]]) { scale = m[2]; s = s.slice(0, m.index); }
+      else if (m) { cur = m[2]; curSp = m[1]; curPost = true; s = s.slice(0, m.index); }
+    }
+    strip();
+    if (!scale) { m = s.match(/([KMB])$/); if (m) { scale = m[1]; s = s.slice(0, -1); } }
+    if (!/^\d[\d.,'\u00A0\u202F ]*$/.test(s) || !/\d$/.test(s)) return null;
+    const seps = s.replace(/\d/g, '');
+    const kinds = Array.from(new Set(seps));
+    const build = (dsep, gsep) => {
+      const parts = dsep ? s.split(dsep) : [s];
+      if (parts.length > 2) return null;
+      const intPart = parts[0], frac = parts[1] || '';
+      if (gsep) {
+        const groups = intPart.split(gsep);
+        if (groups.some((g, k) => !/^\d+$/.test(g) || (k > 0 && g.length !== 3) || (k === 0 && g.length > 3))) return null;
+      } else if (!/^\d+$/.test(intPart)) return null;
+      if (frac && !/^\d+$/.test(frac)) return null;
+      let v = Number(intPart.split(gsep || '\u0000').join('') + (frac ? '.' + frac : ''));
+      if (scale) v *= SCALE[scale];
+      if (pct) v /= 100;
+      if (neg || paren) v = -v;
+      return { value: v, spec: { cur, pct, dec: frac.length, group: !!gsep, scale, neg: paren ? 'paren' : 'minus', dsep: dsep || '', gsep: gsep || '', curPost, curSp, pctSp } };
+    };
+    let cands;
+    if (!kinds.length) cands = [build('', '')];
+    else if (kinds.length === 2) cands = [build(seps[seps.length - 1], kinds.find(k => k !== seps[seps.length - 1]))];
+    else if (kinds.length === 1) {
+      const c = kinds[0];
+      const once = seps.length === 1, after = s.length - s.lastIndexOf(c) - 1;
+      if (SPACE.test(c) || c === "'" || !once) cands = [build('', c)];
+      else if (after !== 3) cands = [build(c, '')];
+      else cands = [build('', c), build(c, '')];
+    } else return null;
+    cands = cands.filter(Boolean);
+    if (!cands.length) return null;
+    const hit = raw === undefined ? null : cands.find(p => closeEnough(p.value, raw, p.spec));
+    return hit || (raw === undefined ? cands[0] : null);
+  }
+
+  function parseUS(fv) {
     if (typeof fv !== 'string') return null;
     const s = fv.trim();
     if (!s) return null;
@@ -326,12 +393,16 @@
     let seen = 0;
     for (const s of samples) {
       if (seen >= 300) break;
-      const p = parseFormatted(s.f);
+      const p = parseFormatted(s.f, s.v);
       if (!p || !isFinite(s.v)) continue;
       if (!closeEnough(p.value, s.v, p.spec)) continue;
       seen++;
       if (!best) { best = Object.assign({}, p.spec); continue; }
       if (p.spec.cur !== best.cur || p.spec.pct !== best.pct || p.spec.scale !== best.scale) continue;
+      // Values without a decimal part can't show which separator is decimal, so they don't count against it.
+      if (p.spec.dsep && best.dsep && p.spec.dsep !== best.dsep) continue;
+      if (p.spec.dsep && !best.dsep) best.dsep = p.spec.dsep;
+      if (p.spec.gsep && !best.gsep) best.gsep = p.spec.gsep;
       best.dec = Math.max(best.dec, p.spec.dec);
       best.group = best.group || p.spec.group;
       if (p.spec.neg === 'paren') best.neg = 'paren';
@@ -340,6 +411,12 @@
     if (best && !best.group && !best.pct) {
       const bigPlain = samples.some(s => Math.abs(s.v) >= 1000 && typeof s.f === 'string' && /\d{4}/.test(s.f));
       best.group = !bigPlain;
+    }
+    // Non-US formats: a group separator never seen is assumed from the decimal one ("," decimal means "." groups).
+    if (best && best.dsep !== undefined) {
+      if (!best.dsep) best.dsep = best.gsep === ',' ? '.' : best.gsep === '.' ? ',' : '.';
+      if (!best.gsep) best.gsep = best.dsep === ',' ? '.' : ',';
+      if (best.dsep === '.' && best.gsep === ',' && !best.curPost && !best.curSp && !best.pctSp) for (const k of LOCALE_KEYS) delete best[k];
     }
     return best;
   }
@@ -360,7 +437,9 @@
     if (spec.pct) x *= 100;
     if (spec.scale) x /= SCALE[spec.scale];
     let body = formatter(spec.dec, spec.dec, spec.group || !!spec.cur).format(x);
-    body = spec.cur + body + (spec.scale || '') + (spec.pct ? '%' : '');
+    if ((spec.dsep && spec.dsep !== '.') || (spec.gsep && spec.gsep !== ',')) body = body.replace(/[.,]/g, ch => ch === '.' ? spec.dsep || '.' : spec.gsep || ',');
+    body = body + (spec.scale || '') + (spec.pct ? (spec.pctSp || '') + '%' : '');
+    if (spec.cur) body = spec.curPost ? body + (spec.curSp || '') + spec.cur : spec.cur + (spec.curSp || '') + body;
     const isNeg = v < 0 && Number(x.toFixed(spec.dec)) !== 0;
     if (!isNeg) return body;
     return spec.neg === 'paren' ? '(' + body + ')' : '-' + body;
@@ -371,8 +450,10 @@
     const dec = spec.dec ? '.' + '0'.repeat(spec.dec) : '';
     let core = (spec.group || spec.cur ? '#,##0' : '0') + dec;
     if (spec.scale) core += ','.repeat({ K: 1, M: 2, B: 3 }[spec.scale]) + '"' + spec.scale + '"';
-    if (spec.pct) core += '%';
-    const pos = (spec.cur ? '"' + spec.cur + '"' : '') + core;
+    // Excel shows "." and "," in the viewer's own separators, so only the currency position and spacing carry over.
+    if (spec.pct) core += (spec.pctSp ? '" "' : '') + '%';
+    const sp = spec.curSp ? ' ' : '';
+    const pos = !spec.cur ? core : spec.curPost ? core + '"' + sp + spec.cur + '"' : '"' + spec.cur + sp + '"' + core;
     const neg = spec.neg === 'paren' ? '(' + pos + ')' : '-' + pos;
     return pos + ';' + neg;
   }
@@ -416,6 +497,7 @@
     describeTotal,
     computeTotal,
     parseFormatted,
+    localeOf,
     inferSpec,
     formatNumber,
     excelNumFmt,
