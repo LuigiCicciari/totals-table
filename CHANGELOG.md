@@ -2,10 +2,18 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.7.12 (2026-12-04)
+
+From an outside review.
+
+**Fixed**
+- Currency shown without thousands separators, such as "$1234.56" or "1234,56 €", keeps that style in totals, subtotals and Excel downloads instead of gaining separators ("$98765.40", not "$98,765.40"). Columns whose values are all under 1,000 still group their totals, since their values can't show a separator either way.
+- The 1.7.11 notes said Excel downloads keep a workbook's decimal and thousands separators. Excel always shows the separators of the computer that opens the file, so a file made from "1.234,56 €" opens as "1,234.56 €" on a US computer. The numbers, decimals, currency position and spacing are kept. The 1.7.11 entry is corrected.
+
 ## 1.7.11 (2026-12-04)
 
 **Added**
-- Number formats from outside the US are kept. A workbook showing "1.234,56 €", "1 234,56 €", "12,5 %" or "CHF 1'234.50" gets totals, subtotals and Excel downloads in the same style: the same decimal and thousands separators, the currency before or after the number, and the same spacing. When a value like "1.234" could be read either way, the underlying number decides. A column whose values never show a separator (small whole numbers) follows the other columns, and count, % of total, rank and difference columns follow the column they come from. US formats are unchanged.
+- Number formats from outside the US are kept. A workbook showing "1.234,56 €", "1 234,56 €", "12,5 %" or "CHF 1'234.50" gets totals and subtotals in the same style: the same decimal and thousands separators, the currency before or after the number, and the same spacing. Excel downloads keep the currency position and spacing; Excel itself shows the separators of the computer that opens the file. When a value like "1.234" could be read either way, the underlying number decides. A column whose values never show a separator (small whole numbers) follows the other columns, and count, % of total, rank and difference columns follow the column they come from. US formats are unchanged.
 - A new icon: a flamingo standing on the totals row.
 - PRIVACY.md describes what the extension does with data: it stays in the browser, nothing is sent anywhere, and there are no analytics or cookies.
 

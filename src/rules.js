@@ -436,7 +436,7 @@
     let x = Math.abs(v);
     if (spec.pct) x *= 100;
     if (spec.scale) x /= SCALE[spec.scale];
-    let body = formatter(spec.dec, spec.dec, spec.group || !!spec.cur).format(x);
+    let body = formatter(spec.dec, spec.dec, !!spec.group).format(x);
     if ((spec.dsep && spec.dsep !== '.') || (spec.gsep && spec.gsep !== ',')) body = body.replace(/[.,]/g, ch => ch === '.' ? spec.dsep || '.' : spec.gsep || ',');
     body = body + (spec.scale || '') + (spec.pct ? (spec.pctSp || '') + '%' : '');
     if (spec.cur) body = spec.curPost ? body + (spec.curSp || '') + spec.cur : spec.cur + (spec.curSp || '') + body;
@@ -448,7 +448,7 @@
   function excelNumFmt(spec) {
     if (!spec) return null;
     const dec = spec.dec ? '.' + '0'.repeat(spec.dec) : '';
-    let core = (spec.group || spec.cur ? '#,##0' : '0') + dec;
+    let core = (spec.group ? '#,##0' : '0') + dec;
     if (spec.scale) core += ','.repeat({ K: 1, M: 2, B: 3 }[spec.scale]) + '"' + spec.scale + '"';
     // Excel shows "." and "," in the viewer's own separators, so only the currency position and spacing carry over.
     if (spec.pct) core += (spec.pctSp ? '" "' : '') + '%';
