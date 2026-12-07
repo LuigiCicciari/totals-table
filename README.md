@@ -189,7 +189,7 @@ To report a security problem, email tableau@cicciari.com instead of opening a pu
 
 ## License
 
-Free and open source under the [MIT License](LICENSE): use it, change it and share it, including at work, as long as the copyright notice stays with it. Bundled libraries keep their own licenses (see Libraries below).
+Free and open source under the [MIT License](LICENSE): use it, change it and share it, including at work, as long as the copyright notice stays with it. Bundled libraries keep their own licenses (see Libraries below). [TERMS.md](TERMS.md) sums up the terms of use in plain words.
 
 ## Versions
 
