@@ -12,7 +12,7 @@
   const MAX_LEVELS = 3;
   const NUL = '\u0000null';
   // Semantic version (MAJOR.MINOR.PATCH); see CHANGELOG.md. The ?v= tags in the HTML are only for browser caches.
-  const VERSION = '1.7.13';
+  const VERSION = '1.7.14';
   const calcKey = d => d.kind === 'rank' ? '__rank:' + (d.dir || 'desc') + ':' + d.src : d.kind === 'run' || d.kind === 'pgrp' ? '__' + d.kind + ':' + d.src : '__' + d.kind + ':' + d.src + '|' + d.other;
 
   function defaults() {
@@ -3557,6 +3557,7 @@
   }
 
   function saveBlob(blob, name) {
+    // __tpCapture and __tpApp are hooks for the local test harness (src/boot.js); Tableau never sets them.
     if (window.__tpCapture) { window.__tpCapture(blob, name); return; }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

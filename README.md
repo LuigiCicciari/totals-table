@@ -6,7 +6,7 @@ A fast table for Tableau worksheets, with correct totals for ratio columns, subt
 
 ## Why
 
-Many tables add up every column. That works for Sales, but not for a ratio. Two orders with different Profit Ratios don't total to their sum, or even to their average:
+Tableau's own tables total a ratio like `SUM([Profit]) / SUM([Sales])` correctly, because Tableau computes the total from the underlying data. A viz extension can't do that: Tableau sends it each row's values already aggregated, so it sees the Profit Ratio but not the Profit and Sales behind the total. Table extensions usually sum or average those ratios instead, and neither is right:
 
 | | Sales | Profit | Profit Ratio |
 |---|---:|---:|---:|
@@ -16,7 +16,7 @@ Many tables add up every column. That works for Sales, but not for a ratio. Two 
 | Average of the ratios | | | 15% (wrong) |
 | **Totals Table** | **$400** | **$70** | **17.5%** (Profit ÷ Sales) |
 
-Totals Table totals a ratio from its parts, at every level of subtotals, and lets you pick how each other column totals.
+Totals Table rebuilds each ratio's total from its parts (Profit ÷ Sales, with both on the Detail shelf), at every level of subtotals, and lets you pick how each other column totals.
 
 ## Highlights
 
@@ -33,11 +33,15 @@ Totals Table totals a ratio from its parts, at every level of subtotals, and let
 
 **Requirements:** Tableau 2024.2 or later (Desktop, Server or Cloud), which added viz extensions.
 
-1. Download [TotalsTable.trex](TotalsTable.trex) from this repository. It's a small manifest that points to the hosted copy on GitHub Pages, so there is nothing to install.
+1. Download [TotalsTable.trex](https://github.com/LuigiCicciari/totals-table/raw/main/TotalsTable.trex). It's a small manifest that points to the hosted copy on GitHub Pages, so there is nothing to install.
 2. In a worksheet, open the Marks card type menu, choose **Add Extension** → **Access Local Viz Extensions**, and pick the `.trex`. Tableau keeps the extension's address in the workbook, so the `.trex` is only needed when adding it.
 3. Drag fields onto **Detail** in the order you want the columns. Fields that are only on **Tooltip** are left out of the table. Open the settings with **Format Extension** on the Marks card, or the gear icon. Settings are saved in the workbook.
 
 On Tableau Cloud or Tableau Server, a site admin must first add `https://luigicicciari.github.io/totals-table/index.html` to the allowed extensions.
+
+For a ratio column to total correctly, both of its parts (for example Profit and Sales for Profit Ratio) must be on the Detail shelf; they can be hidden in the table. Tell Totals Table which columns are ratios in Format → Columns & totals, or with a rules file (see [Totals rules](#totals-rules)).
+
+Workbooks load the extension from the hosted copy, so every workbook gets each new version as soon as it's published here. [CHANGELOG.md](CHANGELOG.md) lists what changed, and a new major version (2.0) means something existing changed. To control when updates arrive, [host your own copy](#hosting-your-own-copy).
 
 To swap an existing table viz extension for this one, duplicate the worksheet and change the Marks card type on the copy. Detail-shelf fields carry over; column widths, order and names need setting again.
 
@@ -66,7 +70,7 @@ To swap an existing table viz extension for this one, duplicate the worksheet an
 - Right-click to copy cells, cells with headers, or the whole table (data rows only, in on-screen order). Tableau Desktop keeps Ctrl+C for itself, so right-click is the reliable way
 - Tableau tooltips on hover, mark selection on click (Ctrl/Cmd-click adds), so dashboard actions keep working. Click the row again, click any empty space in the table, or press Esc to clear the selection
 - Only the rows on screen are drawn, so large tables scroll smoothly. Rows appear while the rest are still loading
-- The info icon shows the version Tableau is running, such as "Totals Table 1.7.13" (so you can tell when an update has reached Cloud; see [CHANGELOG.md](CHANGELOG.md) for what changed in each version), and load timing, split into Tableau query time and load/draw time
+- The info icon shows the version Tableau is running, such as "Totals Table 1.7.14" (so you can tell when an update has reached Cloud; see [CHANGELOG.md](CHANGELOG.md) for what changed in each version), and load timing, split into Tableau query time and load/draw time
 - Column descriptions (optional, Format → Columns & totals, under each header name): a short note such as "Profit after discounts" shows in the header tooltip and is read by screen readers. For a column whose header follows a parameter, describe the column in general, since the same note shows for every field it switches to
 - Show repeated values once (opt-in per text column, Format → Columns & totals): like a printed report, Region shows "West" on the first of its rows and is blank below it, with no line through the block. A value only hides when every ticked column to its left also repeats, so "Oregon" still shows under West. Group rows start a new block, and the first row on screen always shows its values while scrolling. Screen readers, copy and Keep only still use every value. Excel matches the screen (blank repeats, so Excel's filter buttons are left off, as with subtotals); CSV keeps every value
 - Hovering a header shows its name, how it totals when that isn't a plain sum (for example "Profit ÷ Sales" for Profit Ratio, taken from the totals rules), and its sort. The column menu adds the total and any formatting rule (authors also see the original field name)
@@ -171,7 +175,7 @@ Your copy only changes when you copy newer files to it. The version shows in the
 
 ## Status
 
-Tested in Tableau Desktop and Tableau Cloud with each release. Rules that follow parameter-driven headers (1.7.2) and features added from 1.7.8 on are tested outside Tableau so far; Tableau Cloud checks are in progress. [CHANGELOG.md](CHANGELOG.md) lists every change.
+Tested in Tableau Desktop and Tableau Cloud with each release. [CHANGELOG.md](CHANGELOG.md) lists every change.
 
 ## Privacy
 

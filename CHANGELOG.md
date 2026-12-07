@@ -2,17 +2,20 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
-## 1.7.13 (2026-12-04)
+## 1.7.14 (2026-12-07)
 
-From an outside review.
+**Changed**
+- The manifest now asks for Extensions API 1.12, the version that shipped with Tableau 2024.2 and added viz extensions and the tooltips this table uses. It used to say 1.11 (Tableau 2024.1), which had viz extensions only as a preview. Nothing changes on Tableau 2024.2 or later.
+- Browser tab titles read "Totals Table" and "Totals Table: Format".
+- README: explains why viz extensions can't total ratios the way Tableau's own tables do, what a ratio column needs, and that workbooks get each new version from the hosted copy. The .trex link downloads the file.
+
+## 1.7.13 (2026-12-04)
 
 **Fixed**
 - A ratio total's multiplier in Format must be a positive number. A value like "-5" or "1e999" used to flip the total's sign or leave it blank; it now counts as 1, and the box shows 1 when you leave it. Settings saved in a workbook are checked the same way when it opens.
 - Format: picking "Ratio" as a total before choosing its two fields showed "undefined ÷ undefined" and asked for "undefined" on the Detail shelf. It now reads "Ratio", or "Profit ÷ …" with one field chosen, and says "Choose both fields for this ratio".
 
 ## 1.7.12 (2026-12-04)
-
-From an outside review.
 
 **Fixed**
 - Currency shown without thousands separators, such as "$1234.56" or "1234,56 €", keeps that style in totals, subtotals and Excel downloads instead of gaining separators ("$98765.40", not "$98,765.40"). Columns whose values are all under 1,000 still group their totals, since their values can't show a separator either way.
@@ -26,8 +29,6 @@ From an outside review.
 - PRIVACY.md describes what the extension does with data: it stays in the browser, nothing is sent anywhere, and there are no analytics or cookies.
 
 ## 1.7.10 (2026-12-04)
-
-From an outside review.
 
 **Fixed**
 - Excel downloads of large tables no longer freeze the page. The file is built in chunks and the toolbar shows "Preparing Excel… 45%" as it goes. On 40,000 rows and 15 columns, the longest pause went from about 4 seconds to under 2 (the last step, compressing the file, can't be split). A second click while a download is being prepared is ignored.
