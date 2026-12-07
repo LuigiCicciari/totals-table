@@ -2,7 +2,7 @@
 
 A fast table for Tableau worksheets, with correct totals for ratio columns, subtotals, conditional formatting, headers that follow parameters, and clean Excel or CSV downloads. It is plain HTML and JavaScript with no build step. Data never leaves the viewer's browser.
 
-![Totals Table showing Superstore-style sales by Category and Sub-Category, with category subtotals, a Profit Ratio total of 12.5% computed as Profit ÷ Sales, threshold colors with symbols on Profit Ratio and data bars on Sales](screenshot.png)
+![Totals Table showing Sample - Superstore sales by Category and Sub-Category, with category subtotals, a Profit Ratio total of 12.6% computed as Profit ÷ Sales, threshold colors with symbols on Profit Ratio and data bars on Sales](screenshot.png)
 
 ## Why
 
