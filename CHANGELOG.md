@@ -2,6 +2,14 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.7.15 (2026-12-09)
+
+**Fixed**
+- Format: parameter lists (Header from parameter, Hide when and threshold parameters) are sorted A to Z, ignoring case and with numbers in order ("Column 2" before "Column 10"). They used to follow Tableau's order, which had no clear pattern.
+
+**Also new in the repository**
+- TERMS.md sums up the terms of use in plain words, and the README screenshot uses real Sample - Superstore figures.
+
 ## 1.7.14 (2026-12-07)
 
 **Changed**

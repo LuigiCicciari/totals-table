@@ -572,7 +572,8 @@
     const p = JSON.parse(payload || '{}');
     cfg = TPMergeConfig(p.config);
     cols = p.columns || [];
-    params = p.params || [];
+    // A to Z, ignoring case, with numbers in order ("Column 2" before "Column 10").
+    params = (p.params || []).slice().sort(new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare);
     sheet = p.sheet || '';
     wire();
     fillSimple();
