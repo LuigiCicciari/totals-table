@@ -4,7 +4,7 @@
 
   const R = window.TPRules;
   const $ = id => document.getElementById(id);
-  let cfg, cols, params, sheet;
+  let cfg, cols, params, sheet, legacyAtOpen = false;
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
@@ -83,8 +83,9 @@
   function rulesDoc() { return cfg.rules && cfg.rules.doc; }
 
   function resolvesHtml(c) {
-    const t = R.resolveTotal(c, cols, rulesDoc(), cfg.totalOverrides[c.key]);
+    const t = R.resolveTotal(c, cols, rulesDoc(), cfg.totalOverrides[c.key], cfg.totalsDefaults);
     if (!c.isNum && t.type === 'none') return '<span class="src">No total</span>';
+    if (t.unset) return '<span class="unset">Not set</span><div class="prob">Totals Table can\'t tell how this column totals, so its total is blank until you choose. For a ratio, choose Ratio and its two fields.</div>';
     const src = t.source === 'override' ? 'set here' : t.source === 'rule' ? t.label : 'default';
     const named = cols.map(x => ({ key: x.key, name: pickName(x) }));
     return esc(R.describeTotal(t, named)) + ' <span class="src">(' + esc(src) + ')</span>' + (t.problem || t.note ? '<div class="prob">' + esc(t.problem || t.note) + '</div>' : '');
@@ -121,6 +122,9 @@
     // Without parameters in the workbook, the two parameter settings have nothing to offer, so their columns go.
     document.querySelectorAll('#tab-columns .pcol').forEach(th => { th.hidden = !params.length; });
     $('noParams').hidden = !!params.length;
+    // Tables set up before 1.8.1 keep summing unknown columns until the author opts in; the choice stays visible once made.
+    $('legacyTotals').hidden = !(cfg.totalsDefaults === 'legacy' || legacyAtOpen);
+    $('safeTotals').checked = cfg.totalsDefaults === 'safe';
     const hidden = new Set(cfg.layout.hidden || []);
     const labels = cfg.layout.labels || {};
     $('colRows').innerHTML = cols.map((c, i) => {
@@ -129,8 +133,10 @@
       const picked = Object.keys(cfg.headerLinks).map(k => { const d = cols.find(x => x.key === k); return d ? [d.name, cfg.headerLinks[k]] : null; }).filter(Boolean);
       const autoParam = R.matchParam(c.name, params, picked);
       const o = cfg.totalOverrides[c.key] || { type: 'auto' };
+      // "Auto" that resolves to nothing reads as "Not set", matching the totals row.
+      const autoLabel = c.isNum && R.resolveTotal(c, cols, rulesDoc(), cfg.totalOverrides[c.key], cfg.totalsDefaults).unset ? 'Not set' : 'Auto';
       const totalCell = c.isNum
-        ? `<select data-i="${i}" data-k="total" aria-label="Total for ${esc(c.name)}">${R.TOTAL_TYPES.map(t => `<option value="${t}"${o.type === t ? ' selected' : ''}>${{ auto: 'Auto', sum: 'Sum', avg: 'Average', min: 'Minimum', max: 'Maximum', median: 'Median', count: 'Count', countd: 'Distinct count', ratio: 'Ratio (A ÷ B)', none: 'None' }[t]}</option>`).join('')}</select>` +
+        ? `<select data-i="${i}" data-k="total" aria-label="Total for ${esc(c.name)}">${R.TOTAL_TYPES.map(t => `<option value="${t}"${o.type === t ? ' selected' : ''}>${{ auto: autoLabel, sum: 'Sum', avg: 'Average of rows (unweighted)', min: 'Minimum', max: 'Maximum', median: 'Median', count: 'Count', countd: 'Distinct count', ratio: 'Ratio (A ÷ B)', none: 'None' }[t]}</option>`).join('')}</select>` +
           (o.type === 'ratio' ? `<div class="ratio"><select data-i="${i}" data-k="numKey" aria-label="Numerator">${numOptions(o.numKey)}</select> ÷ <select data-i="${i}" data-k="denKey" aria-label="Denominator">${numOptions(o.denKey)}</select> × <input type="text" data-i="${i}" data-k="multiplier" value="${esc(o.multiplier || 1)}" aria-label="Multiplier"></div>` : '')
         : `<select data-i="${i}" data-k="total" aria-label="Total for ${esc(c.name)}">${['auto', 'count', 'countd'].map(t => `<option value="${t}"${o.type === t ? ' selected' : ''}>${{ auto: 'Auto', count: 'Count', countd: 'Distinct count' }[t]}</option>`).join('')}</select>`;
       const totalBlock = totalCell + `<div class="resolves" id="res-${i}">${resolvesHtml(c)}</div>`;
@@ -164,20 +170,37 @@
     // Suggestions first: the column's own shares, then the parts of its ratio total.
     // Shares only mean something for a column whose total is a sum, not a ratio or an average.
     const sug = addsUp(c) ? [['__pct:' + c.key, '% of total'], ['__pgrp:' + c.key, '% of group']] : [];
-    for (const k of ratioParts(c) || []) { const x = cols.find(y => y.key === k); if (x && x.key !== c.key && !cfg.columnTypes[x.key]) sug.push([x.key, pickName(x) + ' (ratio part)']); }
+    // A ratio part that isn't on the sheet is listed, greyed out, with what to do about it.
+    const missing = [];
+    for (const p of ratioInfo(c) || []) {
+      const x = p.key && cols.find(y => y.key === p.key);
+      if (x && x.key !== c.key && !hasLines(x.key)) sug.push([x.key, pickName(x) + ' (ratio part)']);
+      else if (!x && p.name) missing.push(p.name);
+    }
     const opt = (v, label, sel) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(label)}</option>`;
+    const gone = missing.map(n => `<option disabled>${esc(n)}, add to the Detail shelf first</option>`).join('');
+    // A saved line whose field has left the sheet stays chosen, so the author can see it and clear it. It comes back if the field returns.
+    const known = v => !v || sug.some(o => o[0] === v) || cols.some(x => x.key === v && x.key !== c.key);
+    const stale = v => known(v) ? '' : `<option value="${esc(v)}" selected>${esc(staleName(v))}</option>`;
     const word = n => n === 2 ? 'Second' : 'Third';
-    const opts = (sel, n) => `<select data-i="${i}" data-k="line${n}" aria-label="${word(n)} line under ${esc(c.name)}"><option value="">Nothing</option>` +
-      (sug.length ? `<optgroup label="Suggested">${sug.map(([v, l]) => opt(v, l, sel)).join('')}</optgroup><optgroup label="All fields">` : '') +
-      cols.filter(x => x.key !== c.key).map(x => cfg.columnTypes[x.key]
+    const opts = (sel, n) => `<select data-i="${i}" data-k="line${n}" aria-label="${word(n)} line under ${esc(c.name)}"><option value="">Nothing</option>` + stale(sel) +
+      (sug.length || gone ? `<optgroup label="Suggested">${sug.map(([v, l]) => opt(v, l, sel)).join('')}${gone}</optgroup><optgroup label="All fields">` : '') +
+      cols.filter(x => x.key !== c.key).map(x => hasLines(x.key)
         // A column with lines of its own can't sit under another one; it is listed so its absence isn't a mystery.
         ? `<option disabled>${esc(pickName(x))} (has its own lines)</option>`
-        : opt(x.key, pickName(x), sug.some(o => o[0] === x.key) ? null : sel)).join('') + (sug.length ? '</optgroup>' : '') + '</select>';
+        : opt(x.key, pickName(x), sug.some(o => o[0] === x.key) ? null : sel)).join('') + (sug.length || gone ? '</optgroup>' : '') + '</select>';
     // Names of the fields shown as lines, which leave the table as columns of their own.
     const moved = lines.map(l => { const x = cols.find(y => y.key === l.field); return x ? pickName(x) : null; }).filter(Boolean);
+    // What a field loses by becoming a line, so the change is never silent. Sorts and Top N keep working.
+    const groups = cfg.layout.groupBy ? [].concat(cfg.layout.groupBy) : [];
+    const loses = lines.map(l => cols.find(y => y.key === l.field)).filter(Boolean).flatMap(x => [
+      groups.includes(x.key) ? pickName(x) + '\'s subtotals stop, because a line can\'t head a group.' : '',
+      cfg.cf[x.key] ? pickName(x) + '\'s conditional formatting doesn\'t show on a line.' : ''
+    ]).filter(Boolean);
     return `<div class="stk"><label>Second line ${opts(lines[0] && lines[0].field, 2)}</label></div>` +
       (lines[0] ? `<div class="stk"><label>Third line ${opts(lines[1] && lines[1].field, 3)}</label></div>` : '') +
       (moved.length ? `<div class="hint">${esc(moved.join(' and '))} ${moved.length > 1 ? 'show' : 'shows'} here instead of as ${moved.length > 1 ? 'columns of their own' : 'a column of its own'}.</div>` : '') +
+      (loses.length ? `<div class="prob" role="note">${loses.map(esc).join(' ')}</div>` : '') +
       (lines.length ? `<label class="reprow"><input type="checkbox" data-i="${i}" data-k="headAll"${t.header === 'all' ? ' checked' : ''}> Name every line in the header</label>` + rowNoteHtml(lines.length + 1) : '');
   }
 
@@ -188,12 +211,31 @@
 
   // The two parts of a column's ratio total (its own setting or the totals rules), or null.
   function addsUp(c) {
-    return c.isNum && R.resolveTotal(c, cols, rulesDoc(), cfg.totalOverrides[c.key]).type === 'sum';
+    return c.isNum && R.resolveTotal(c, cols, rulesDoc(), cfg.totalOverrides[c.key], cfg.totalsDefaults).type === 'sum';
+  }
+
+  // Both parts of a column's ratio total, found on the sheet or not: [{ key, name }, { key, name }], or null.
+  function ratioInfo(c) {
+    if (!c.isNum) return null;
+    const t = R.resolveTotal(c, cols, rulesDoc(), cfg.totalOverrides[c.key], cfg.totalsDefaults);
+    return t.type === 'ratio' ? [{ key: t.numKey, name: t.numerator }, { key: t.denKey, name: t.denominator }] : null;
+  }
+
+  // A column has lines of its own only while at least one of them can show; lines whose fields left the sheet don't count.
+  function hasLines(key) {
+    const t = cfg.columnTypes[key];
+    return !!t && cols.some(x => x.key === key) && t.lines.some(l => cols.some(x => x.key === l.field) || l.field === '__pct:' + key || l.field === '__pgrp:' + key);
+  }
+
+  function staleName(v) {
+    if (v.startsWith('__pct:')) return '% of total (only for columns that add up)';
+    if (v.startsWith('__pgrp:')) return '% of group (only for columns that add up)';
+    return R.normName(v) + ' (not on the sheet)';
   }
 
   function ratioParts(c) {
     if (!c.isNum) return null;
-    const t = R.resolveTotal(c, cols, rulesDoc(), cfg.totalOverrides[c.key]);
+    const t = R.resolveTotal(c, cols, rulesDoc(), cfg.totalOverrides[c.key], cfg.totalsDefaults);
     return t.type === 'ratio' && t.numKey && t.denKey ? [t.numKey, t.denKey] : null;
   }
 
@@ -241,7 +283,7 @@
       if (!parts || !parts.includes(shared) || hostOf(c.key)) continue;
       const other = parts[0] === shared ? parts[1] : parts[0];
       if (other === c.key || other === shared || !cols.some(x => x.key === other)) continue;
-      if (cfg.columnTypes[other]) { skipped.push(pickName(c) + ' (' + pickName(cols.find(x => x.key === other)) + ' has its own lines)'); continue; }
+      if (hasLines(other)) { skipped.push(pickName(c) + ' (' + pickName(cols.find(x => x.key === other)) + ' has its own lines)'); continue; }
       // Lines already chosen stay; the part goes in the next free line, or the column is skipped when both are taken.
       const t = cfg.columnTypes[c.key] || { lines: [] };
       const have = t.lines.map(l => l.field);
@@ -559,6 +601,24 @@
         <td>${num ? fmtSelect(i, 'units', o.units, [['', 'As Tableau'], ['none', 'None'], ['K', 'K'], ['M', 'M'], ['B', 'B'], ['auto', 'Auto']], 'Units for ' + c.name) : '<span class="muted">—</span>'}</td>
         <td>${num ? fmtSelect(i, 'neg', o.neg, [['', 'Table default'], ['minus', '-1,234'], ['parens', '(1,234)'], ['red', '-1,234 in red'], ['redparens', '(1,234) in red']], 'Negatives for ' + c.name) : '<span class="muted">—</span>'}</td>
       </tr>`;
+    }).join('') + shareRows();
+  }
+
+  // Shares in use (as a column or a line) get a row of their own with decimals only, the one setting that fits a percentage.
+  function shareRows() {
+    const keys = [];
+    const add = k => { if (!keys.includes(k)) keys.push(k); };
+    for (const [h, t] of Object.entries(cfg.columnTypes)) for (const l of t.lines) if (l.field === '__pct:' + h || l.field === '__pgrp:' + h) add(l.field);
+    for (const k of cfg.layout.pct || []) add('__pct:' + k);
+    for (const k of Object.keys(cfg.colFormat)) if (/^__p(ct|grp):/.test(k)) add(k);
+    const dash = '<td><span class="muted">—</span></td>';
+    return keys.map(v => {
+      const src = cols.find(x => x.key === v.slice(v.indexOf(':') + 1));
+      if (!src) return '';
+      const name = pickName(src) + (v.startsWith('__pct:') ? ': % of total' : ': % of group');
+      const o = cfg.colFormat[v] || {};
+      return `<tr><td class="name">${esc(name)}</td>${dash}${dash}${dash}<td><select data-v="${esc(v)}" data-k="dec" aria-label="Decimals for ${esc(name)}">` +
+        [['', 'Default (2)'], ['0', '0'], ['1', '1'], ['2', '2'], ['3', '3']].map(([x, t]) => `<option value="${x}"${String(o.dec == null ? '' : o.dec) === x ? ' selected' : ''}>${t}</option>`).join('') + `</select></td>${dash}${dash}</tr>`;
     }).join('');
   }
 
@@ -597,8 +657,8 @@
 
   function onFmtChange(e) {
     const el = e.target;
-    if (!el.dataset || el.dataset.i == null) return;
-    const c = cols[+el.dataset.i];
+    if (!el.dataset || (el.dataset.i == null && el.dataset.v == null)) return;
+    const c = el.dataset.v != null ? { key: el.dataset.v } : cols[+el.dataset.i];
     const k = el.dataset.k;
     const o = Object.assign({}, cfg.colFormat[c.key]);
     const v = el.type === 'checkbox' ? el.checked : el.value;
@@ -624,7 +684,7 @@
     $('rulesError').hidden = true;
     if (!r || !r.doc) {
       $('rulesStatus').className = 'note warn';
-      $('rulesStatus').textContent = 'No rules imported. Every number column sums unless you set its total on the Columns & totals tab.';
+      $('rulesStatus').textContent = 'No rules imported. Without a rule, sums and counts add up and minimums and maximums carry over; set any other column\'s total on the Columns & totals tab.';
       $('rulesList').innerHTML = '';
       return;
     }
@@ -705,6 +765,7 @@
     });
     $('fmtRows').addEventListener('change', onFmtChange);
     $('partsBtn').addEventListener('click', partsAsk);
+    $('safeTotals').addEventListener('change', e => { cfg.totalsDefaults = e.target.checked ? 'safe' : 'legacy'; renderColumns(); });
     $('partsFill').addEventListener('click', partsFill);
     $('partsCancel').addEventListener('click', partsClose);
     ['stDensity', 'stSize'].forEach(id => $(id).addEventListener('change', rowPxUi));
@@ -717,12 +778,17 @@
   tableau.extensions.initializeDialogAsync().then(payload => {
     const p = JSON.parse(payload || '{}');
     cfg = TPMergeConfig(p.config);
+    legacyAtOpen = cfg.totalsDefaults === 'legacy';
     cols = p.columns || [];
     // A to Z, ignoring case, with numbers in order ("Column 2" before "Column 10").
     params = (p.params || []).slice().sort(new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare);
     sheet = p.sheet || '';
     wire();
     fillSimple();
-    showTab('display');
+    // Opened from a "Not set" total: go straight to that column's Total.
+    const f = p.focus && typeof p.focus === 'object' ? p.focus : null;
+    showTab(f && f.tab === 'columns' ? 'columns' : 'display');
+    const fi = f ? cols.findIndex(c => c.key === f.col) : -1;
+    if (fi >= 0) { const el = document.querySelector(`#colRows select[data-i="${fi}"][data-k="total"]`); if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } }
   }).catch(e => { $('msg').textContent = 'Could not open: ' + ((e && e.message) || e); });
 })();

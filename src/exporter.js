@@ -168,6 +168,8 @@
       return t(a) === t(b);
     };
     let prevVals = null;
+    // Columns named by the subtotal rows just above: the first row under them leaves those columns blank, as on screen.
+    let heads = new Set();
     const outline = snap.rows.some(keepGroup);
     if (outline) {
       ws.properties.outlineProperties = { summaryBelow: false, summaryRight: false };
@@ -199,6 +201,8 @@
       if (r.type === 'group') {
         prevVals = null;
         if (!keepGroup(r)) continue;
+        if (!r.isOther && r.totals && r.totals.__label) heads.add(r.totals.__label);
+        else heads = new Set();
         const gv = totalsValues(r.totals, r.label);
         const gr = ws.addRow(gv);
         styleRow(gr, 'group');
@@ -211,10 +215,12 @@
         const vals = src.map((x, k) => xlCell(x, cols[k]));
         let shown = vals;
         if (r.newRun) prevVals = null;
-        if (anyRep && prevVals) {
+        if (anyRep && heads.size) shown = vals.map((v, k) => rep[k] && heads.has(cols[k].key) ? null : v);
+        else if (anyRep && prevVals) {
           let chain = true;
           shown = vals.map((v, k) => { if (cols[k].isNum) return v; chain = chain && same(v, prevVals[k]); return rep[k] && chain ? null : v; });
         }
+        heads = new Set();
         prevVals = vals;
         const row = ws.addRow(shown);
         dataRows.push(ws.rowCount);

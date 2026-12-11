@@ -78,6 +78,8 @@ button, input, select { font: inherit; color: inherit; }
 .tp-h.fz-edge:has(.tp-fzh:hover) { box-shadow: 2px 0 0 var(--tp-accent); }
 /* On the last frozen column the freeze line owns the edge, so the resize grip sits just inside it. */
 .tp-h.fz-edge .tp-rz { right: 8px; width: 6px; }
+/* Room for both grips, so neither covers the column's menu button. */
+.tp-h.fz-edge { padding-right: 16px; }
 .tp-fzh.at-start { right: auto; left: 0; border-right: 0; border-left: 2px dashed var(--tp-line-strong); }
 .tp-fzh.at-start:hover { border-color: var(--tp-accent); }
 .tp-guide { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--tp-accent); z-index: 5; pointer-events: none; }
@@ -193,3 +195,7 @@ button, input, select { font: inherit; color: inherit; }
 /* Keyboard: the table is one Tab stop and the active cell shows the focus ring. Screen-reader-only text. */
 .tp-scroll.has-ad:focus-visible { outline: none; }
 .tp-c.kb, .tp-g.kb { outline: 2px solid var(--tp-accent); outline-offset: -2px; }
+/* A total the author hasn't chosen yet. */
+.tp-unset { border: 0; background: none; padding: 0; font: inherit; font-weight: 400; color: var(--tp-muted); text-decoration: underline dotted; cursor: pointer; }
+.tp-unset:hover, .tp-unset:focus-visible { color: var(--tp-accent); }
+.tp-lsort { opacity: .55; }

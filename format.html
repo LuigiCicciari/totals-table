@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Totals Table: Format</title>
-  <link rel="stylesheet" href="css/format.css?v=202612111000">
+  <link rel="stylesheet" href="css/format.css?v=202612112100">
 </head>
 <body>
   <header>
@@ -72,7 +72,7 @@
           <li><b>Second line, Third line:</b> up to two more fields drawn in smaller text under the column's value, for example Profit under Profit Ratio. Each field totals by its own rule, the column sorts by its own value, and the fields under it are hidden as columns. Downloads and copies put each field in a column of its own. The list suggests the column's % of total, % of group and the parts of its ratio total first. The header shows the column's own name; tick "Name every line in the header" to list the others too. Adding a line raises the row height to Tall when needed. <b>Show ratio parts under ratio columns</b> does a whole sheet at once: name the field your ratios share (such as Sales in Profit Ratio = Profit ÷ Sales) and each ratio column gets its other part underneath.</li>
           <li><b>Group:</b> columns with the same group name get a shared header above them. Blank means none.</li>
           <li><b>Header from parameter:</b> "Auto" links a column to the parameter with the same name, or to one with a dotted prefix such as "east.Column 1". It can't see your calculations, so if a field uses a differently named parameter, choose it here. When several prefixed sets fit, pick one column's parameter and the other columns follow that prefix.</li>
-          <li><b>Total:</b> "Auto" follows the imported rules, then sums. A total chosen here stays the same whichever field a parameter shows.</li>
+          <li><b>Total:</b> "Auto" follows the imported rules. Without one, sums and counts add up and minimums and maximums carry over; anything else (averages, calculations such as ratios, distinct counts, medians) shows "Not set" until you choose, because adding those up gives a wrong number. "Average of rows" averages the rows shown, each counting once, which isn't always Tableau's own overall average. A total chosen here stays the same whichever field a parameter shows.</li>
           <li><b>Hide when:</b> hides the column while a parameter has one of the listed values.</li>
           <li><b>Hidden:</b> hidden when the table opens.</li>
         </ul>
@@ -81,6 +81,7 @@
         <button type="button" id="partsBtn">Show ratio parts under ratio columns</button>
         <span id="partsAsk" hidden><label>Your ratio columns share this field: <select id="partsShared"></select></label> <button type="button" id="partsFill">Fill in</button> <button type="button" id="partsCancel">Cancel</button></span>
       </div>
+      <p class="small" id="legacyTotals" hidden><label><input type="checkbox" id="safeTotals"> Leave a total blank until it's chosen when Totals Table can't tell how a column totals (recommended).</label> <span class="muted">This table was set up before 1.8.1, when those columns totaled as a Sum. Tick this to leave them blank instead.</span></p>
       <p class="muted small" id="noParams" hidden>This workbook has no parameters, so the settings that use them (Header from parameter, Hide when) are not shown.</p>
       <p class="muted small" id="colNote" role="status"></p>
       <datalist id="groupList"></datalist>
@@ -148,7 +149,7 @@
       </div>
       <div class="buttons"><button type="button" id="stReset" class="btn">Reset table style to the original</button></div>
       <h2 class="sub">Column overrides</h2>
-      <p class="muted small">Optional, per column. "As Tableau" keeps the format from the worksheet. Units: K, M and B divide by a thousand, million and billion; Auto picks one from the column's largest value.</p>
+      <p class="muted small">Optional, per column. "As Tableau" keeps the format from the worksheet. Units: K, M and B divide by a thousand, million and billion; Auto picks one from the column's largest value. A % of total or % of group in use, as a column or a line, has its own row for decimals.</p>
       <table class="cols">
         <thead><tr><th>Field</th><th>Align</th><th>Bold</th><th>Number style</th><th>Decimals</th><th>Units</th><th>Negatives</th></tr></thead>
         <tbody id="fmtRows"></tbody>
@@ -202,10 +203,10 @@
   </footer>
 
   <script src="lib/tableau.extensions.1.latest.min.js"></script>
-  <script src="src/boot.js?v=202612111000"></script>
-  <script src="src/rules.js?v=202612111000"></script>
-  <script src="src/exporter.js?v=202612111000"></script>
-  <script src="src/table.js?v=202612111000"></script>
-  <script src="src/format.js?v=202612111000"></script>
+  <script src="src/boot.js?v=202612112100"></script>
+  <script src="src/rules.js?v=202612112100"></script>
+  <script src="src/exporter.js?v=202612112100"></script>
+  <script src="src/table.js?v=202612112100"></script>
+  <script src="src/format.js?v=202612112100"></script>
 </body>
 </html>

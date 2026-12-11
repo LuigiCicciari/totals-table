@@ -136,8 +136,21 @@
     return String(template).replace(/\{rest\}/gi, rest || '').replace(/\s+/g, ' ').trim();
   }
 
+  // With safe defaults, only aggregations whose displayed values add up get a total without a rule: sums and counts
+  // add, minimums and maximums carry. Anything else (averages, AGG calculations, distinct counts, medians, or a
+  // field with no recognized prefix) stays blank until the author chooses, rather than showing a plausible wrong number.
+  function safeDefault(col) {
+    const m = /^([A-Z]+)\(/i.exec(String(col.key || ''));
+    const p = m ? m[1].toUpperCase() : '';
+    if (p === 'SUM' || p === 'COUNT' || p === 'CNT') return { type: 'sum' };
+    if (p === 'MIN') return { type: 'min' };
+    if (p === 'MAX') return { type: 'max' };
+    return null;
+  }
+
   // Works out how one column totals: per-column override first, then the first matching rule, then the default.
-  function resolveTotal(col, columns, rulesDoc, override) {
+  // policy 'safe' (tables from 1.8.1 on) leaves unknown totals blank; anything else keeps the old default of Sum.
+  function resolveTotal(col, columns, rulesDoc, override, policy) {
     if (!col.isNum) {
       if (override && COUNT_TYPES.includes(override.type)) return { type: override.type, source: 'override' };
       const hit = findRule(col, (rulesDoc && rulesDoc.rules) || []);
@@ -198,12 +211,15 @@
         : t;
       return fromSpec(spec, 'rule', 'Rule ' + (hit.i + 1));
     }
-    const def = rulesDoc && rulesDoc.default && TOTAL_TYPES.includes(rulesDoc.default.type) ? rulesDoc.default : { type: 'sum' };
-    return fromSpec(def, 'default');
+    if (rulesDoc && rulesDoc.default && TOTAL_TYPES.includes(rulesDoc.default.type)) return fromSpec(rulesDoc.default, 'default');
+    if (policy !== 'safe') return fromSpec({ type: 'sum' }, 'default');
+    const safe = safeDefault(col);
+    return safe ? fromSpec(safe, 'default') : { type: 'none', source: 'default', unset: true };
   }
 
   function describeTotal(t, columns) {
     const nameOf = k => { const c = columns.find(x => x.key === k); return c ? c.name : k; };
+    if (t.unset) return 'Not set';
     switch (t.type) {
       case 'sum': return 'Sum';
       case 'avg': return 'Average';

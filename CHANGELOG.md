@@ -2,6 +2,24 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.8.1 (2026-12-11)
+
+**Changed**
+- Totals Table no longer guesses a total it can't be sure of. Without a totals rule or a choice in Format, sums and counts add up and minimums and maximums carry over; averages, calculations such as ratios, distinct counts, medians and fields it doesn't recognize get no total. Before, they all summed, so a fresh table showed a wrong total for Profit Ratio. Authors see "Not set" in the totals row, including for a line in a stacked cell, with a tooltip, and clicking it opens Format at that column's Total; viewers see a blank cell. A rules file's "default" still applies to every column no rule matches.
+  - Tables whose settings were saved before 1.8.1 keep their old totals. Format → Columns & totals offers the new behavior as a checkbox. A table that was never set up in Format has no saved settings, so it gets the new behavior.
+  - In Format, a total that isn't set reads "Not set" in its list instead of "Auto", matching the totals row.
+  - The Average total is now called "Average of rows (unweighted)", since it averages the rows shown, each counting once, which isn't always Tableau's own overall average.
+
+**Improved**
+- A sort or Top N on a field keeps working when the field moves under another column as a line, including in layouts viewers saved before. The column's header shows a small arrow with the line's name, such as "▼ Profit", and its tooltip and screen readers say the same. A column's menu can also sort by each line under it. A % of total or other table calculation column of that field stays too.
+- Format says what a field gives up by becoming a line: subtotals grouped by it stop, and its conditional formatting doesn't show on a line.
+- Line lists in Format: a ratio part that isn't on the sheet is listed as "Visit, add to the Detail shelf first". A saved line whose field has left the sheet shows as "(not on the sheet)" so it can be cleared, and comes back if the field returns. A column whose only lines are missing is no longer marked as having lines of its own.
+- % of total and % of group, as a line or a column, get a Decimals setting in Format → Style → Column overrides.
+- Show repeated values once: when the column is also the one subtotals group by, the row right under its subtotal row is blank too, on screen and in Excel, since the subtotal row names it. Groups of one row with no subtotal row keep the name.
+
+**Fixed**
+- On the last frozen column, the resize and freeze grips covered half of the header's menu button, so clicking its right half started a resize instead of opening the menu.
+
 ## 1.8.0 (2026-12-11)
 
 **New**

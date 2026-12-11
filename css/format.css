@@ -78,3 +78,5 @@ table.cols td .resolves { margin-top: 4px; max-width: 230px; }
 h2.sub { font-size: 13px; margin: 14px 0 4px; }
 .fillparts { margin: 6px 0 2px; }
 .fillparts select { max-width: 220px; }
+.resolves .unset { font-weight: 600; color: #9a6700; }
+.prob[role="note"] { color: #9a6700; font-size: 12px; margin-top: 3px; max-width: 260px; }
