@@ -46,6 +46,17 @@ button, input, select { font: inherit; color: inherit; }
 
 .tp-c { height: var(--tp-row-h); line-height: var(--tp-row-h); padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-right: 1px solid var(--tp-line); border-bottom: 1px solid var(--tp-line); background: inherit; }
 .tp-c.num { text-align: right; font-variant-numeric: tabular-nums; }
+/* Stacked cells: the column's value, then up to two more fields in smaller text. */
+.tp-c.stk:not(.tp-h) { display: flex; flex-direction: column; justify-content: center; }
+.tp-c.stk .tp-ln { display: block; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-c.stk .tp-ln.w { display: -webkit-box; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
+.tp-ln.s { font-size: .88em; margin-top: 2px; }
+/* In a stacked cell the column's own value leads: a little larger, semibold on data rows, with the lines under it softer.
+   Opacity rather than a fixed grey, so a workbook's own text color still carries through. */
+.tp-c.stk:not(.tp-h) > .tp-ln:first-child { font-size: 1.08em; }
+.tp-row:not(.tp-grp) > .tp-c.stk:not(.tp-h) > .tp-ln:first-child { font-weight: 600; }
+.tp-c.stk .tp-ln.s { opacity: .78; }
+.tp-ln.nul, .tp-nulv { color: var(--tp-muted); }
 .tp-c.fz { position: sticky; z-index: 1; }
 .tp-c.fz-edge { box-shadow: 2px 0 0 var(--tp-line-strong); }
 .tp-row { background: #fff; cursor: default; }
@@ -129,7 +140,7 @@ button, input, select { font: inherit; color: inherit; }
 .tp-row.sel.rowcf .tp-c { box-shadow: inset 0 0 0 999px rgba(31, 111, 235, .22); }
 .tp-row.sel.rowcf .tp-c.fz-edge, .tp-row.sel .tp-c.cf.fz-edge { box-shadow: 2px 0 0 var(--tp-line-strong), inset 0 0 0 999px rgba(31, 111, 235, .22); }
 .tp-row.sel.rowcf .tp-c.rg, .tp-row.sel .tp-c.cf.rg { box-shadow: inset 0 0 0 999px rgba(31, 111, 235, .38); }
-.tp-c.rep.kb .tp-sr { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+.tp-c.rep.kb .tp-repv { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
 .tp-c.rpn { border-bottom-color: transparent; }
 .tp-c.cf { background-repeat: no-repeat; }
 @media (forced-colors: active) { .tp-sym, .tp-dup { forced-color-adjust: none; color: CanvasText; } }
@@ -141,7 +152,8 @@ button, input, select { font: inherit; color: inherit; }
 .tp-h.al-c { justify-content: center; } .tp-h.al-c .tp-hl { text-align: center; }
 .tp-h.al-r { justify-content: flex-end; } .tp-h.al-r .tp-hl { text-align: right; }
 .tp-c.b { font-weight: 700; }
-.tp-c.neg { color: #B42318; }
+.tp-c.neg, .tp-ln.neg { color: #B42318; }
+.tp-c.stk.neg .tp-ln.s:not(.neg) { color: var(--tp-text); }
 .tp-lines-h .tp-c { border-right-color: transparent; }
 .tp-lines-v .tp-row .tp-c, .tp-lines-v .tp-trow .tp-c { border-bottom-color: transparent; }
 .tp-lines-none .tp-row .tp-c { border-right-color: transparent; border-bottom-color: transparent; }

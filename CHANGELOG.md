@@ -2,6 +2,22 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.8.0 (2026-12-11)
+
+**New**
+- Stacked cells: a column can show up to two more lines in smaller text under its value, for example Profit under Profit Ratio, or Sales % of total under Sales. Set it in Format → Columns & totals → Second line (and Third line). Format says which fields now show inside the column instead of as columns of their own. In a stacked cell the column's own value is a little larger and semibold, and the lines under it are softer, so the main number stands out.
+  - The list suggests the column's own % of total and % of group (for columns that add up, not ratios or averages), and the two parts of its ratio total, before the other fields.
+  - Show ratio parts under ratio columns sets up a whole sheet at once: name the field your ratios share (Sales, in Profit Ratio = Profit ÷ Sales) and each ratio column gets its other part underneath. Lines already chosen are kept: the part goes in the next free line, and a column with two lines already is skipped and named.
+  - Each line totals and subtotals by its own rule, including Top N "Other" rows, so a ratio line totals from its parts and a % of group line shows each subtotal's share of the level above.
+  - The header shows the column's own name; tick Name every line in the header to list the others. The header tooltip and screen readers always name every line.
+  - A long first line, such as a long name, wraps onto the space the other lines leave.
+  - The column sorts, filters and colors by its own value. The fields under it are hidden as columns of their own but stay on the sheet, and search finds their values. Hiding the column brings its lines back as columns of their own. Conditional formatting applies to the column's own value, not to the lines under it.
+  - Copies, Excel and CSV put each line in a column of its own, right after the column. Excel gives each its own number format and totals; CSV stays raw data.
+- Format → Columns & totals hides Header from parameter and Hide when in workbooks without parameters, where they had nothing to offer, and says so.
+- Row height: Tall (64 pixels) and Custom (40 to 200 pixels). Adding a stacked line raises the row height to Tall when needed, and Format → Style says how many lines fit. Rows too short for every line show as many as fit, starting with the column's own value, and leave the rest for screen readers.
+
+Nothing changes for a table until an author sets up a stacked cell or picks a new row height.
+
 ## 1.7.15 (2026-12-09)
 
 **Fixed**

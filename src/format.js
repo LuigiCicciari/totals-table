@@ -1,4 +1,4 @@
-/* global tableau, TPRules, TPExport, TPMergeConfig, TPDefaults */
+/* global tableau, TPRules, TPExport, TPMergeConfig, TPDefaults, TPRowPx */
 (function () {
   'use strict';
 
@@ -118,6 +118,9 @@
   }
 
   function renderColumns() {
+    // Without parameters in the workbook, the two parameter settings have nothing to offer, so their columns go.
+    document.querySelectorAll('#tab-columns .pcol').forEach(th => { th.hidden = !params.length; });
+    $('noParams').hidden = !!params.length;
     const hidden = new Set(cfg.layout.hidden || []);
     const labels = cfg.layout.labels || {};
     $('colRows').innerHTML = cols.map((c, i) => {
@@ -135,20 +138,129 @@
         <td class="name" title="${esc(c.key)}">${esc(c.name)}</td>
         <td><input type="text" data-i="${i}" data-k="label" value="${esc(labels[c.key] || '')}" placeholder="${esc(autoParam ? 'Parameter value' : c.name)}" aria-label="Header for ${esc(c.name)}">` +
           `<input type="text" class="desc" data-i="${i}" data-k="desc" maxlength="300" value="${esc(cfg.descriptions[c.key] || '')}" placeholder="Description (optional)" aria-label="Description for ${esc(c.name)}">` +
+          stackCell(c, i) +
           (!c.isNum ? `<label class="reprow"><input type="checkbox" data-i="${i}" data-k="hideRep"${cfg.hideRepeats[c.key] ? ' checked' : ''}> Show repeated values once</label>` : '') + `</td>
         <td><input type="text" class="grp" data-i="${i}" data-k="group" list="groupList" value="${esc(cfg.colGroups[c.key] || '')}" placeholder="None" aria-label="Group for ${esc(c.name)}"></td>
-        <td><select data-i="${i}" data-k="link" aria-label="Header from parameter for ${esc(c.name)}">
+        ${!params.length ? '' : `<td><select data-i="${i}" data-k="link" aria-label="Header from parameter for ${esc(c.name)}">
           <option value="__auto__"${linkSel === '__auto__' ? ' selected' : ''}>Auto${autoParam ? ' (' + esc(autoParam) + ')' : ' (none found)'}</option>
           <option value="__none__"${linkSel === '__none__' ? ' selected' : ''}>Don't link</option>
           ${params.map(p => `<option value="${esc(p)}"${linkSel === p ? ' selected' : ''}>${esc(p)}</option>`).join('')}
-        </select></td>
+        </select></td>`}
         <td>${totalBlock}</td>
         <td>${linkCell(c, i)}</td>
-        <td>${hideWhenCell(c, i)}</td>
+        ${params.length ? `<td>${hideWhenCell(c, i)}</td>` : ''}
         <td><input type="checkbox" data-i="${i}" data-k="hidden"${hidden.has(c.key) ? ' checked' : ''} aria-label="Hide ${esc(c.name)} by default"></td>
       </tr>`;
     }).join('');
     fillGroupList();
+  }
+
+  // Fields shown under this column's value. A field shown under another column can't have lines of its own.
+  function stackCell(c, i) {
+    const host = hostOf(c.key);
+    if (host) return `<div class="hint stk">Shown under ${esc(pickName(cols.find(x => x.key === host)))}</div>`;
+    const t = cfg.columnTypes[c.key] || { lines: [] };
+    const lines = t.lines;
+    // Suggestions first: the column's own shares, then the parts of its ratio total.
+    // Shares only mean something for a column whose total is a sum, not a ratio or an average.
+    const sug = addsUp(c) ? [['__pct:' + c.key, '% of total'], ['__pgrp:' + c.key, '% of group']] : [];
+    for (const k of ratioParts(c) || []) { const x = cols.find(y => y.key === k); if (x && x.key !== c.key && !cfg.columnTypes[x.key]) sug.push([x.key, pickName(x) + ' (ratio part)']); }
+    const opt = (v, label, sel) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(label)}</option>`;
+    const word = n => n === 2 ? 'Second' : 'Third';
+    const opts = (sel, n) => `<select data-i="${i}" data-k="line${n}" aria-label="${word(n)} line under ${esc(c.name)}"><option value="">Nothing</option>` +
+      (sug.length ? `<optgroup label="Suggested">${sug.map(([v, l]) => opt(v, l, sel)).join('')}</optgroup><optgroup label="All fields">` : '') +
+      cols.filter(x => x.key !== c.key).map(x => cfg.columnTypes[x.key]
+        // A column with lines of its own can't sit under another one; it is listed so its absence isn't a mystery.
+        ? `<option disabled>${esc(pickName(x))} (has its own lines)</option>`
+        : opt(x.key, pickName(x), sug.some(o => o[0] === x.key) ? null : sel)).join('') + (sug.length ? '</optgroup>' : '') + '</select>';
+    // Names of the fields shown as lines, which leave the table as columns of their own.
+    const moved = lines.map(l => { const x = cols.find(y => y.key === l.field); return x ? pickName(x) : null; }).filter(Boolean);
+    return `<div class="stk"><label>Second line ${opts(lines[0] && lines[0].field, 2)}</label></div>` +
+      (lines[0] ? `<div class="stk"><label>Third line ${opts(lines[1] && lines[1].field, 3)}</label></div>` : '') +
+      (moved.length ? `<div class="hint">${esc(moved.join(' and '))} ${moved.length > 1 ? 'show' : 'shows'} here instead of as ${moved.length > 1 ? 'columns of their own' : 'a column of its own'}.</div>` : '') +
+      (lines.length ? `<label class="reprow"><input type="checkbox" data-i="${i}" data-k="headAll"${t.header === 'all' ? ' checked' : ''}> Name every line in the header</label>` + rowNoteHtml(lines.length + 1) : '');
+  }
+
+  // The column a field is shown under, if any.
+  function hostOf(key) {
+    return Object.keys(cfg.columnTypes).find(k => k !== key && cfg.columnTypes[k].lines.some(l => l.field === key) && cols.some(x => x.key === k));
+  }
+
+  // The two parts of a column's ratio total (its own setting or the totals rules), or null.
+  function addsUp(c) {
+    return c.isNum && R.resolveTotal(c, cols, rulesDoc(), cfg.totalOverrides[c.key]).type === 'sum';
+  }
+
+  function ratioParts(c) {
+    if (!c.isNum) return null;
+    const t = R.resolveTotal(c, cols, rulesDoc(), cfg.totalOverrides[c.key]);
+    return t.type === 'ratio' && t.numKey && t.denKey ? [t.numKey, t.denKey] : null;
+  }
+
+  function setLines(c, fields, header) {
+    const lines = fields.filter(Boolean).filter((x, n, a) => a.indexOf(x) === n).slice(0, 2).map(field => ({ kind: 'value', field }));
+    cfg.columnTypes = Object.assign(Object.create(null), cfg.columnTypes);
+    if (lines.length) cfg.columnTypes[c.key] = Object.assign({ lines }, header === 'all' ? { header } : {}); else delete cfg.columnTypes[c.key];
+    return lines.length;
+  }
+
+  // Raises the row height so n lines show, and says so; '' when it already fits.
+  function ensureHeight(n) {
+    const st = cfg.style;
+    if (TPRowPx.linesFit(TPRowPx.rowPx(st), st.size) >= n) return '';
+    if (st.density === 'custom') st.rowPx = Math.max(st.rowPx, n >= 3 ? (st.size === 'large' ? 58 : 52) : 40);
+    else st.density = 'tall';
+    if (styleShown) { $('stDensity').value = st.density; $('stRowPx').value = st.rowPx; rowPxUi(); }
+    return 'Row height is now ' + (st.density === 'custom' ? st.rowPx + ' pixels' : 'Tall') + ' (Style), so every line shows.';
+  }
+
+  // Warns when the row height can't show every line.
+  function rowNoteHtml(n) {
+    const fit = TPRowPx.linesFit(TPRowPx.rowPx(cfg.style), cfg.style.size);
+    return fit < n ? `<div class="prob">The row height shows ${fit === 1 ? 'only the first line' : 'only ' + fit + ' lines'}. Choose Tall or Custom in Style.</div>` : '';
+  }
+
+  // "Show ratio parts under ratio columns": asks which field the ratios share, then puts each ratio's other part under it.
+  function partsAsk() {
+    const count = new Map();
+    for (const c of cols) for (const k of ratioParts(c) || []) count.set(k, (count.get(k) || 0) + 1);
+    if (!count.size) { $('colNote').textContent = 'No column totals as a ratio yet. Ratios come from the totals rules or a column\'s Total setting.'; return; }
+    const keys = Array.from(count.keys()).sort((a, b) => count.get(b) - count.get(a));
+    $('partsShared').innerHTML = keys.map(k => `<option value="${esc(k)}">${esc(pickName(cols.find(x => x.key === k) || { name: k, isNum: false }))}</option>`).join('');
+    $('partsAsk').hidden = false;
+    $('partsBtn').hidden = true;
+    $('partsShared').focus();
+  }
+
+  function partsFill() {
+    const shared = $('partsShared').value;
+    let n = 0;
+    const skipped = [];
+    for (const c of cols) {
+      const parts = ratioParts(c);
+      if (!parts || !parts.includes(shared) || hostOf(c.key)) continue;
+      const other = parts[0] === shared ? parts[1] : parts[0];
+      if (other === c.key || other === shared || !cols.some(x => x.key === other)) continue;
+      if (cfg.columnTypes[other]) { skipped.push(pickName(c) + ' (' + pickName(cols.find(x => x.key === other)) + ' has its own lines)'); continue; }
+      // Lines already chosen stay; the part goes in the next free line, or the column is skipped when both are taken.
+      const t = cfg.columnTypes[c.key] || { lines: [] };
+      const have = t.lines.map(l => l.field);
+      if (have.includes(other)) continue;
+      if (have.length >= 2) { skipped.push(pickName(c) + ' (already has two lines)'); continue; }
+      setLines(c, have.concat(other), t.header);
+      n++;
+    }
+    partsClose();
+    const most = Math.max(1, ...Object.values(cfg.columnTypes).map(t => t.lines.length + 1));
+    const name = pickName(cols.find(x => x.key === shared) || { name: shared, isNum: false });
+    $('colNote').textContent = (n ? 'Filled in ' + n + (n === 1 ? ' column' : ' columns') + '. ' + ensureHeight(most) : skipped.length ? 'Nothing filled in.' : 'No ratio column uses ' + name + ' with another field on this sheet.') +
+      (skipped.length ? ' Skipped ' + skipped.join(', ') + '.' : '');
+    renderColumns();
+  }
+
+  function partsClose() {
+    $('partsAsk').hidden = true;
+    $('partsBtn').hidden = false;
   }
 
   function fillGroupList() {
@@ -181,6 +293,21 @@
       cfg.colGroups = Object.assign({}, cfg.colGroups);
       if (el.value.trim()) cfg.colGroups[c.key] = el.value.trim(); else delete cfg.colGroups[c.key];
       if (e.type === 'change') fillGroupList();
+      return;
+    }
+    if (k === 'line2' || k === 'line3') {
+      const t = cfg.columnTypes[c.key] || { lines: [] };
+      const f = t.lines.map(l => l.field);
+      f[k === 'line2' ? 0 : 1] = el.value;
+      // Clearing the second line moves the third one up rather than dropping both.
+      const n = setLines(c, f, t.header);
+      $('colNote').textContent = n ? ensureHeight(n + 1) : '';
+      renderColumns();
+      return;
+    }
+    if (k === 'headAll') {
+      const t = cfg.columnTypes[c.key];
+      if (t) setLines(c, t.lines.map(l => l.field), el.checked ? 'all' : '');
       return;
     }
     if (k === 'hideRep') {
@@ -410,6 +537,8 @@
     const st = cfg.style;
     $('stSize').value = st.size;
     $('stDensity').value = st.density;
+    $('stRowPx').value = st.rowPx;
+    rowPxUi();
     $('stHeadBold').checked = st.headBold;
     $('stHeadWrap').checked = st.headWrap;
     $('stLines').value = st.lines;
@@ -438,6 +567,8 @@
     const st = cfg.style;
     st.size = $('stSize').value;
     st.density = $('stDensity').value;
+    const px = Math.round(Number($('stRowPx').value));
+    if (px >= 40 && px <= 200) st.rowPx = px;
     st.headBold = $('stHeadBold').checked;
     st.headWrap = $('stHeadWrap').checked;
     st.lines = $('stLines').value;
@@ -445,6 +576,16 @@
     st.totBold = $('stTotBold').checked;
     st.subBold = $('stSubBold').checked;
     st.neg = $('stNeg').value;
+  }
+
+  // The pixel box shows for Custom; the note says how many stacked lines fit.
+  function rowPxUi() {
+    const custom = $('stDensity').value === 'custom';
+    $('stRowPxWrap').hidden = !custom;
+    const px = Math.round(Number($('stRowPx').value));
+    const s = { density: $('stDensity').value, size: $('stSize').value, rowPx: px >= 40 && px <= 200 ? px : cfg.style.rowPx };
+    const h = TPRowPx.rowPx(s), fit = TPRowPx.linesFit(h, s.size);
+    $('stRowNote').textContent = (custom && !(px >= 40 && px <= 200) ? 'Custom height is 40 to 200 pixels. ' : '') + h + ' pixels: ' + (fit === 1 ? 'one line per cell.' : fit + ' lines per cell for columns with fields shown under them.');
   }
 
   function setColor(k, v) {
@@ -563,6 +704,11 @@
       }
     });
     $('fmtRows').addEventListener('change', onFmtChange);
+    $('partsBtn').addEventListener('click', partsAsk);
+    $('partsFill').addEventListener('click', partsFill);
+    $('partsCancel').addEventListener('click', partsClose);
+    ['stDensity', 'stSize'].forEach(id => $(id).addEventListener('change', rowPxUi));
+    $('stRowPx').addEventListener('input', rowPxUi);
     $('stReset').addEventListener('click', () => { cfg.style = TPDefaults().style; renderStyle(); });
     $('save').addEventListener('click', save);
     $('cancel').addEventListener('click', () => tableau.extensions.ui.closeDialog(''));
