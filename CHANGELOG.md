@@ -2,6 +2,14 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.8.2 (2026-12-14)
+
+**Added**
+- Subtotal rows can sit below their rows, like a printed report: Format → Display → Totals → Subtotal rows → Below their rows. Each group's rows come first, then its subtotal row, such as "Furniture Total" (using the totals row's label), which carries the collapse arrow and row count. Nested groups close from the inside out, and a Top N "Other" row stays inside its group, above the subtotal. With Show repeated values once, a group's name shows on its first row. Collapsing or opening a group keeps its subtotal row in place on screen. Excel downloads follow the same order, with Excel's outline buttons on the subtotal rows. The grand total row keeps its own Top or Bottom setting, and existing tables keep their subtotals above until an author changes it.
+
+**Improved**
+- Format's totals "Position" setting is now labeled "Totals row", next to the new "Subtotal rows".
+
 ## 1.8.1 (2026-12-11)
 
 **Changed**

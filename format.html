@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Totals Table: Format</title>
-  <link rel="stylesheet" href="css/format.css?v=202612112100">
+  <link rel="stylesheet" href="css/format.css?v=202612141200">
 </head>
 <body>
   <header>
@@ -34,7 +34,8 @@
         <legend>Totals</legend>
         <label class="check"><input type="checkbox" id="totalsShow"> Show a totals row</label>
         <label class="check"><input type="checkbox" id="viewerWeights"> Let viewers total a column as a weighted average (they pick the weight column in the column menu; needs viewers to be able to change the layout)</label>
-        <label class="field">Position <select id="totalsLocation"><option value="top">Top</option><option value="bottom">Bottom</option></select></label>
+        <label class="field">Totals row <select id="totalsLocation"><option value="top">Top</option><option value="bottom">Bottom</option></select></label>
+        <label class="field">Subtotal rows <select id="subtotalsPos"><option value="above">Above their rows</option><option value="below">Below their rows</option></select></label>
         <label class="field">Label <input type="text" id="totalsLabel" size="16" maxlength="40" placeholder="Total"></label>
         <label class="check"><input type="checkbox" id="skipSingle"> Leave out a subtotal row when its group has only one row (it would repeat that row)</label>
       </fieldset>
@@ -203,10 +204,10 @@
   </footer>
 
   <script src="lib/tableau.extensions.1.latest.min.js"></script>
-  <script src="src/boot.js?v=202612112100"></script>
-  <script src="src/rules.js?v=202612112100"></script>
-  <script src="src/exporter.js?v=202612112100"></script>
-  <script src="src/table.js?v=202612112100"></script>
-  <script src="src/format.js?v=202612112100"></script>
+  <script src="src/boot.js?v=202612141200"></script>
+  <script src="src/rules.js?v=202612141200"></script>
+  <script src="src/exporter.js?v=202612141200"></script>
+  <script src="src/table.js?v=202612141200"></script>
+  <script src="src/format.js?v=202612141200"></script>
 </body>
 </html>

@@ -17,7 +17,7 @@
   // How many stacked lines fit in a row of this height.
   const linesFit = (h, size) => Math.max(1, Math.floor((h - 6) / (size === 'large' ? 17 : size === 'small' ? 14 : 15)));
   // Semantic version (MAJOR.MINOR.PATCH); see CHANGELOG.md. The ?v= tags in the HTML are only for browser caches.
-  const VERSION = '1.8.1';
+  const VERSION = '1.8.2';
   const calcKey = d => d.kind === 'rank' ? '__rank:' + (d.dir || 'desc') + ':' + d.src : d.kind === 'run' || d.kind === 'pgrp' ? '__' + d.kind + ':' + d.src : '__' + d.kind + ':' + d.src + '|' + d.other;
 
   function defaults() {
@@ -32,7 +32,8 @@
       viewerWeights: false,
       nullText: { string: 'Null', number: 'Null', date: 'Null' },
       // label: the totals row's word (blank means "Total"). skipSingle: no subtotal row for a group of one row.
-      totals: { show: true, location: 'top', label: '', skipSingle: false },
+      // subtotals: subtotal rows above their group's rows, or below them like a printed report.
+      totals: { show: true, location: 'top', label: '', skipSingle: false, subtotals: 'above' },
       autoHideNone: true,
       noneValues: ['(none)', 'none'],
       headerLinks: {},
@@ -75,6 +76,7 @@
     out.nullText = pick(defaults().nullText, saved.nullText);
     out.totals = pick(defaults().totals, saved.totals);
     out.totals.label = out.totals.label.trim().slice(0, 40);
+    if (out.totals.subtotals !== 'below') out.totals.subtotals = 'above';
     out.export = pick(defaults().export, saved.export);
     out.lastRows = pick(defaults().lastRows, saved.lastRows);
     for (const k of ['showFilters', 'showSearch', 'showTooltips', 'allowViewerLayout', 'viewerWeights', 'autoHideNone', 'filterMode']) { const def = defaults()[k]; if (typeof out[k] !== typeof def) out[k] = def; }
@@ -1182,14 +1184,17 @@
       };
       this.groups = build(idx, 0, '');
       const disp = [];
+      const below = this.subBelow();
       const walk = list => {
         for (const g of list) {
-          if (!this.skipGroup(g)) {
-            disp.push(g);
-            if (this.isCollapsed(g)) continue;
+          const skip = this.skipGroup(g);
+          if (!skip) {
+            if (this.isCollapsed(g)) { disp.push(g); continue; }
+            if (!below) disp.push(g);
           } else if (!g.children) this.runStart.add(g.rows[0]);
           if (g.children) walk(g.children);
           else this.emitTop(disp, g.top, g.rows);
+          if (!skip && below) disp.push(g);
         }
       };
       walk(this.groups);
@@ -1234,9 +1239,20 @@
       if (!top) { for (const i of rows) disp.push(i); return; }
       for (const i of top.shown) disp.push(i);
       if (!top.node) return;
-      disp.push(top.node);
-      if (this.otherOpen.has(top.node.key)) for (const i of top.node.rows) disp.push(i);
+      const below = this.subBelow();
+      if (!below) disp.push(top.node);
+      if (this.otherOpen.has(top.node.key)) {
+        // Below the rows, Other's own rows follow the top rows directly, so they start a new run of repeated values.
+        if (below && top.node.rows.length) this.runStart.add(top.node.rows[0]);
+        for (const i of top.node.rows) disp.push(i);
+      }
+      if (below) disp.push(top.node);
     }
+
+    subBelow() { return this.cfg.totals.subtotals === 'below'; }
+
+    // A subtotal row below its rows reads "Cable Total"; above them it just names the group.
+    grpLabel(d) { return d.isOther || !this.subBelow() ? d.label : d.label + ' ' + this.totalWord(); }
 
     // A group of one row has no subtotal row when the author turns that on; its row shows as if open.
     skipGroup(g) { return !!this.cfg.totals.skipSingle && !g.isOther && g.rows.length === 1 && !(g.top && g.top.node); }
@@ -1778,7 +1794,21 @@
         if (repMemo.has(r)) return repMemo.get(r);
         const d = disp[r], p = disp[r - 1];
         let out = null;
-        if (typeof d !== 'object' && typeof p === 'object') {
+        if (typeof d !== 'object' && typeof p === 'object' && this.subBelow()) {
+          // Below their rows, subtotal rows close groups: the next row compares with the last row above them, so an
+          // outer group's name still shows once per group.
+          let k = r - 1;
+          while (k >= firstVis && typeof disp[k] === 'object') k--;
+          if (k >= firstVis && !(this.runStart && this.runStart.has(d))) {
+            const q = disp[k];
+            let chain = true;
+            out = cols.map((c, j) => {
+              if (c.isNum) return false;
+              chain = chain && fmts[j][d] === fmts[j][q] && (!links[j] || links[j].urls[d] === links[j].urls[q]);
+              return repCols[j] && chain;
+            });
+          }
+        } else if (typeof d !== 'object' && typeof p === 'object') {
           // The first row under subtotal rows on screen: a ticked column that one of them is grouped by is named there already.
           const heads = new Set();
           for (let k = r - 1; k >= firstVis && typeof disp[k] === 'object' && !disp[k].isOther; k--) heads.add(disp[k].colKey);
@@ -1803,7 +1833,7 @@
           h += `<div class="tp-row tp-grp l${d.level}${d.isOther ? ' tp-other' : ''}${gTint ? ' rowcf' : ''}" role="row" aria-rowindex="${base + r}" data-r="${r}"${gTint ? ` style="--tp-rowcf:${gTint.slice(17, -1)}"` : ''}>`;
           cols.forEach((c, j) => {
             if (c.key === d.colKey) {
-              const lab = `<span class="tp-caret" aria-hidden="true">${open ? '▾' : '▸'}</span>${esc(d.label)} <span class="tp-cnt">(${d.rows.length.toLocaleString()})</span>`;
+              const lab = `<span class="tp-caret" aria-hidden="true">${open ? '▾' : '▸'}</span>${esc(this.grpLabel(d))} <span class="tp-cnt">(${d.rows.length.toLocaleString()})</span>`;
               h += `<div ${this.cellAttrs(c, stk[j] ? stkCls : '')} aria-expanded="${open}" data-c="${j}">${stk[j] ? this.stackHtml(lab, this.stackTotals(stk[j], d.totals)) : lab}</div>`;
             }
             else if (stk[j]) {
@@ -2123,7 +2153,7 @@
       if (tot != null) w = Math.max(w, width(this.totText(c, tot)));
       for (const d of this.view.disp) {
         if (typeof d !== 'object') continue;
-        if (d.colKey === c.key) w = Math.max(w, 14 + width(d.label + ' (' + d.rows.length.toLocaleString() + ')'));
+        if (d.colKey === c.key) w = Math.max(w, 14 + width(this.grpLabel(d) + ' (' + d.rows.length.toLocaleString() + ')'));
         else if (this.hasTotal(c) && d.totals[c.key] != null) w = Math.max(w, width(this.totText(c, d.totals[c.key])));
       }
       const hc = this.head.querySelector(`.tp-h[data-i="${i}"]`), hl = hc && hc.querySelector('.tp-hl');
@@ -2339,7 +2369,16 @@
         if (d.isOther) { if (this.otherOpen.has(d.key)) this.otherOpen.delete(d.key); else this.otherOpen.add(d.key); }
         else this.toggleGroup(d);
         this.computeView();
+        // Below their rows, opening or closing a group moves its subtotal row; keep it under the pointer and in focus.
+        const at = this.subBelow() ? this.view.disp.findIndex(x => typeof x === 'object' && x.key === d.key) : r;
+        const pre = this.navPre().length;
+        if (at >= 0 && at !== r && this.kc && this.kc.k === pre + r) this.kc = { k: pre + at, c: this.kc.c };
         this.renderBody(true);
+        // Scrolled after drawing, once the table has its new height.
+        if (at >= 0 && at !== r) {
+          this.scroller.scrollTop += (at - r) * (this.rowH || 26);
+          this.renderBody(true);
+        }
         return;
       }
       const tid = this.store.tuple[d];
@@ -2627,7 +2666,7 @@
         if (d && typeof d === 'object') {
           const vals = [];
           for (const c of ecols) {
-            const v = c.key === d.colKey ? d.label + (d.isOther ? ' (' + d.rows.length + ')' : '') : this.hasTotal(c) && d.totals[c.key] != null ? this.totText(c, d.totals[c.key]) : '';
+            const v = c.key === d.colKey ? this.grpLabel(d) + (d.isOther ? ' (' + d.rows.length + ')' : '') : this.hasTotal(c) && d.totals[c.key] != null ? this.totText(c, d.totals[c.key]) : '';
             const t = String(v).replace(/[\t\r\n]+/g, ' ');
             vals.push(c.key === d.colKey ? safe(t) : t);
           }
@@ -3559,12 +3598,16 @@
       // rest grouped under it (closed unless it is open on screen).
       let rows;
       const sub = this.cfg.export.subtotals;
+      // Subtotal rows go above or below their rows, as on screen.
+      const below = this.subBelow();
       const pushTop = (top, level, hid) => {
         for (const i of top.shown) rows.push({ type: 'data', i, level, hidden: hid });
         const n = top.node;
         const open = this.otherOpen.has(n.key);
-        rows.push({ type: 'group', isOther: true, label: 'Other (' + n.rows.length.toLocaleString() + (n.rows.length === 1 ? ' row)' : ' rows)'), totals: Object.assign({ __label: n.colKey }, n.totals), collapsed: !open, level, hidden: hid });
-        for (const i of n.rows) rows.push({ type: 'data', i, level: level + 1, hidden: hid || !open });
+        const orow = { type: 'group', isOther: true, label: 'Other (' + n.rows.length.toLocaleString() + (n.rows.length === 1 ? ' row)' : ' rows)'), totals: Object.assign({ __label: n.colKey }, n.totals), collapsed: !open, level, hidden: hid };
+        if (!below) rows.push(orow);
+        n.rows.forEach((i, k) => rows.push(below && !k ? { type: 'data', i, level: level + 1, hidden: hid || !open, newRun: true } : { type: 'data', i, level: level + 1, hidden: hid || !open }));
+        if (below) rows.push(orow);
       };
       if (this.groups) {
         rows = [];
@@ -3572,13 +3615,15 @@
           for (const g of list) {
             const skip = this.skipGroup(g);
             const collapsed = !skip && this.isCollapsed(g);
-            if (!skip) rows.push({ type: 'group', label: g.label + ' subtotal', totals: Object.assign({ __label: g.colKey }, g.totals), collapsed, level: g.level, hidden: hiddenAbove });
+            const grow = skip ? null : { type: 'group', label: below ? g.label + ' ' + this.totalWord() : g.label + ' subtotal', totals: Object.assign({ __label: g.colKey }, g.totals), collapsed, level: g.level, hidden: hiddenAbove };
+            if (grow && !below) rows.push(grow);
             // Without subtotal rows in the file, there is no group outline to open, so nothing is hidden by it.
             const hid = sub && (hiddenAbove || collapsed);
             const lv = sub ? g.level + (skip ? 0 : 1) : 0;
             if (g.children) walk(g.children, hid);
             else if (g.top && g.top.node) pushTop(g.top, lv, hid);
             else for (const i of g.rows) rows.push(skip ? { type: 'data', i, level: lv, hidden: hid, newRun: true } : { type: 'data', i, level: lv, hidden: hid });
+            if (grow && below) rows.push(grow);
           }
         };
         walk(this.groups, false);
@@ -3605,6 +3650,7 @@
         includeTotals: includeTotals && this.totalsShown(),
         includeSubtotals: this.cfg.export.subtotals,
         totalsLocation: this.cfg.totals.location,
+        subtotalsBelow: this.subBelow(),
         frozenCols: at[nFrozen],
         groupHeaders: this.view.spans ? this.view.spans.reduce((out, s) => {
           const last = out[out.length - 1];

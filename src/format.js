@@ -28,6 +28,7 @@
     $('viewerWeights').checked = !!cfg.viewerWeights;
     $('totalsShow').checked = cfg.totals.show;
     $('totalsLocation').value = cfg.totals.location;
+    $('subtotalsPos').value = cfg.totals.subtotals === 'below' ? 'below' : 'above';
     $('totalsLabel').value = cfg.totals.label || '';
     $('skipSingle').checked = !!cfg.totals.skipSingle;
     // "Freeze up to here" can freeze more columns than the list offers; add that choice so Save keeps it.
@@ -56,7 +57,7 @@
     cfg.showTooltips = $('showTooltips').checked;
     cfg.allowViewerLayout = $('allowViewerLayout').checked;
     cfg.viewerWeights = $('viewerWeights').checked;
-    cfg.totals = { show: $('totalsShow').checked, location: $('totalsLocation').value, label: $('totalsLabel').value.trim().slice(0, 40), skipSingle: $('skipSingle').checked };
+    cfg.totals = { show: $('totalsShow').checked, location: $('totalsLocation').value, label: $('totalsLabel').value.trim().slice(0, 40), skipSingle: $('skipSingle').checked, subtotals: $('subtotalsPos').value === 'below' ? 'below' : 'above' };
     const fz = $('freeze').value;
     cfg.layout.freeze = fz === 'auto' ? 'auto' : Number(fz);
     cfg.autoHideNone = $('autoHideNone').checked;

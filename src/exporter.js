@@ -157,7 +157,7 @@
       });
     };
 
-    // Subtotal rows sit above their detail rows, which are grouped with Excel's outline (+/- in the margin).
+    // Subtotal rows sit above (or, when set, below) their detail rows, which are grouped with Excel's outline (+/- in the margin).
     // Other rows (Top N) are kept even when subtotal rows are left out, so the file still matches the screen.
     const keepGroup = r => r.type === 'group' && (snap.includeSubtotals || r.isOther);
     // Columns showing repeated values once are blank in Excel too, as on screen; group rows start a new run.
@@ -172,7 +172,7 @@
     let heads = new Set();
     const outline = snap.rows.some(keepGroup);
     if (outline) {
-      ws.properties.outlineProperties = { summaryBelow: false, summaryRight: false };
+      ws.properties.outlineProperties = { summaryBelow: !!snap.subtotalsBelow, summaryRight: false };
       ws.properties.outlineLevelRow = Math.max(...snap.rows.map(r => r.level || 0));
     }
 
@@ -199,9 +199,10 @@
         await new Promise(res => setTimeout(res, 0));
       }
       if (r.type === 'group') {
-        prevVals = null;
+        // Below their rows, subtotal rows close groups: the next row still compares with the last data row.
+        if (!snap.subtotalsBelow) prevVals = null;
         if (!keepGroup(r)) continue;
-        if (!r.isOther && r.totals && r.totals.__label) heads.add(r.totals.__label);
+        if (!snap.subtotalsBelow && !r.isOther && r.totals && r.totals.__label) heads.add(r.totals.__label);
         else heads = new Set();
         const gv = totalsValues(r.totals, r.label);
         const gr = ws.addRow(gv);
