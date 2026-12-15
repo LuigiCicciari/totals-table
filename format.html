@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Totals Table: Format</title>
-  <link rel="stylesheet" href="css/format.css?v=202612141200">
+  <link rel="stylesheet" href="css/format.css?v=202612160100">
 </head>
 <body>
   <header>
@@ -78,6 +78,17 @@
           <li><b>Hidden:</b> hidden when the table opens.</li>
         </ul>
       </details>
+      <fieldset id="splitBox">
+        <legend>Split rows by</legend>
+        <p class="muted small">Put a field such as Segment on the sheet and pick it here: its rows roll up into one row each, and a chart column shows each row's mix. Every number column totals its split rows by its own rule; a column that can't roll up (an average, a count, a distinct count, a median) stays blank. Rows sort by one value's share. Hover a chart for its breakdown.</p>
+        <div class="splitgrid">
+          <label class="field">Field <select id="splitField"><option value="">None</option></select></label>
+          <label class="field">Chart <select id="splitChart"><option value="pie">Pie</option><option value="bar">100% bar</option></select></label>
+          <label class="field">Split this number (one that adds up) <select id="splitMeasure"></select></label>
+          <label class="field">Sort by share of <select id="splitSortBy"></select></label>
+        </div>
+        <p class="muted small" id="splitNote" role="status"></p>
+      </fieldset>
       <div class="fillparts">
         <button type="button" id="partsBtn">Show ratio parts under ratio columns</button>
         <span id="partsAsk" hidden><label>Your ratio columns share this field: <select id="partsShared"></select></label> <button type="button" id="partsFill">Fill in</button> <button type="button" id="partsCancel">Cancel</button></span>
@@ -149,6 +160,21 @@
         </fieldset>
       </div>
       <div class="buttons"><button type="button" id="stReset" class="btn">Reset table style to the original</button></div>
+      <h2 class="sub">Chart colors</h2>
+      <p class="muted small">For the chart column made by Split rows by. Totals Table can't read your workbook's color palettes, so import them from your Tableau Preferences.tps file (in My Tableau Repository), paste color codes, or keep the default. Pin a color to a value to keep it whatever the palette.</p>
+      <div class="ccpal"><span id="ccChips" class="ccchips" aria-label="Palette colors"></span> <span id="ccName" class="muted small"></span></div>
+      <div class="buttons ccbtns">
+        <button type="button" id="ccImport" class="btn">Import palette file…</button>
+        <input type="file" id="ccFile" accept=".tps,.xml" hidden>
+        <label id="ccPickWrap" hidden>Palette <select id="ccPick"></select></label>
+        <button type="button" id="ccDefault" class="btn">Use the default colors</button>
+      </div>
+      <label class="field">Or paste color codes <input type="text" id="ccPaste" placeholder="#4E79A7, #F28E2B, …" size="44"> <button type="button" id="ccPasteApply" class="btn">Use these</button></label>
+      <p class="muted small" id="ccNote" role="status"></p>
+      <table class="cols" id="ccPinTable" hidden>
+        <thead><tr><th>Value</th><th>Color</th><th>Pinned</th></tr></thead>
+        <tbody id="ccPins"></tbody>
+      </table>
       <h2 class="sub">Column overrides</h2>
       <p class="muted small">Optional, per column. "As Tableau" keeps the format from the worksheet. Units: K, M and B divide by a thousand, million and billion; Auto picks one from the column's largest value. A % of total or % of group in use, as a column or a line, has its own row for decimals.</p>
       <table class="cols">
@@ -204,10 +230,10 @@
   </footer>
 
   <script src="lib/tableau.extensions.1.latest.min.js"></script>
-  <script src="src/boot.js?v=202612141200"></script>
-  <script src="src/rules.js?v=202612141200"></script>
-  <script src="src/exporter.js?v=202612141200"></script>
-  <script src="src/table.js?v=202612141200"></script>
-  <script src="src/format.js?v=202612141200"></script>
+  <script src="src/boot.js?v=202612160100"></script>
+  <script src="src/rules.js?v=202612160100"></script>
+  <script src="src/exporter.js?v=202612160100"></script>
+  <script src="src/table.js?v=202612160100"></script>
+  <script src="src/format.js?v=202612160100"></script>
 </body>
 </html>

@@ -77,6 +77,12 @@ table.cols td .resolves { margin-top: 4px; max-width: 230px; }
 .cnote.low { color: #9a6700; font-weight: 600; }
 h2.sub { font-size: 13px; margin: 14px 0 4px; }
 .fillparts { margin: 6px 0 2px; }
+.splitgrid { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.splitgrid select { max-width: 220px; }
+.ccchips { display: inline-flex; gap: 3px; vertical-align: middle; }
+.ccchip { display: inline-block; width: 16px; height: 16px; border-radius: 3px; border: 1px solid rgba(0,0,0,.15); }
+.ccbtns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+#ccPins input[type="color"] { width: 44px; height: 24px; padding: 0; border: 1px solid #d1d9e0; }
 .fillparts select { max-width: 220px; }
 .resolves .unset { font-weight: 600; color: #9a6700; }
 .prob[role="note"] { color: #9a6700; font-size: 12px; margin-top: 3px; max-width: 260px; }

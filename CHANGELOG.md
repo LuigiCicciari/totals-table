@@ -2,6 +2,15 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.9.0 (2026-12-15)
+
+**Added**
+- Split rows by a field (Format → Columns & totals → Split rows by): put a field such as Segment on the sheet and its rows roll up into one row each, with a chart column showing each row's mix, such as Sales by Segment. Every number column rolls up by its own totals rule, so ratios are recalculated from their parts and totals match a table without the split; an average, count, distinct count or median stays blank on every row. Format shows how many table rows the split leaves, and says why the charts are empty when no number totals as a Sum. The chart is a pie or a 100% bar, and Format warns when a split has more values than colors.
+- Hover a chart, or move to it with the keyboard, for a larger breakdown with each value's share and amount; the chart column's header shows the colors. Screen readers hear the same breakdown.
+- The chart column sorts rows by one value's share (the largest overall unless you pick one). Clicking a row selects all of its marks in Tableau.
+- Chart colors (Format → Style): a default palette, palettes imported from your Tableau Preferences.tps file, or pasted color codes, with colors pinned to chosen values.
+- Excel, CSV and copies put each value in a column of its own with its amount.
+
 ## 1.8.2 (2026-12-14)
 
 **Added**
