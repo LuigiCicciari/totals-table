@@ -25,7 +25,8 @@ input[type="text"], select, textarea { padding: 4px 6px; border: 1px solid #c9ce
 textarea { width: 100%; font-family: Consolas, monospace; font-size: 12px; margin: 6px 0; }
 .btn { display: inline-flex; align-items: center; padding: 6px 12px; border: 1px solid #c9ced4; border-radius: 6px; background: #fff; cursor: pointer; }
 .btn.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; font-weight: 600; }
-.btn:disabled { opacity: .6; }
+.btn:disabled { opacity: .6; cursor: default; }
+.dim { color: #8c959f; }
 .buttons { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
 .note { padding: 8px 10px; border-radius: 6px; background: #f6f8fa; border-left: 3px solid #1f6feb; margin: 0 0 8px; }
 .note.error { border-left-color: #cf222e; color: #cf222e; }

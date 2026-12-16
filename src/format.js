@@ -13,6 +13,7 @@
   function showTab(name) {
     document.querySelectorAll('[role="tab"]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
     document.querySelectorAll('[role="tabpanel"]').forEach(p => { p.hidden = p.id !== 'tab-' + name; });
+    document.querySelector('main').scrollTop = 0;
     if (name === 'columns') renderColumns();
     if (name === 'rules') renderRules();
     if (name === 'formatting') renderFormatting();
@@ -20,6 +21,15 @@
   }
 
   // ---------- display + download ----------
+
+  // Settings that only work with another one on are greyed out (their values are kept) while it's off.
+  function dimDependents() {
+    for (const [id, parent] of [['filterMode', 'showFilters'], ['viewerWeights', 'allowViewerLayout']]) {
+      const off = !$(parent).checked;
+      $(id).disabled = off;
+      $(id).closest('label').classList.toggle('dim', off);
+    }
+  }
 
   function fillSimple() {
     $('showFilters').checked = cfg.showFilters;
@@ -33,6 +43,7 @@
     $('subtotalsPos').value = cfg.totals.subtotals === 'below' ? 'below' : 'above';
     $('totalsLabel').value = cfg.totals.label || '';
     $('skipSingle').checked = !!cfg.totals.skipSingle;
+    dimDependents();
     // "Freeze up to here" can freeze more columns than the list offers; add that choice so Save keeps it.
     const fz = String(cfg.layout.freeze);
     if (!Array.from($('freeze').options).some(o => o.value === fz)) $('freeze').add(new Option('First ' + fz + ' columns', fz));
@@ -400,10 +411,16 @@
 
   // "Show ratio parts under ratio columns": asks which field the ratios share, then puts each ratio's other part under it.
   function partsAsk() {
-    const count = new Map();
-    for (const c of cols) for (const k of ratioParts(c) || []) count.set(k, (count.get(k) || 0) + 1);
+    const count = new Map(), den = new Map();
+    for (const c of cols) {
+      const p = ratioParts(c);
+      if (!p) continue;
+      for (const k of p) count.set(k, (count.get(k) || 0) + 1);
+      den.set(p[1], (den.get(p[1]) || 0) + 1);
+    }
     if (!count.size) { $('colNote').textContent = 'No column totals as a ratio yet. Ratios come from the totals rules or a column\'s Total setting.'; return; }
-    const keys = Array.from(count.keys()).sort((a, b) => count.get(b) - count.get(a));
+    // The most common denominator first (Sales in Profit ÷ Sales and Discount ÷ Sales), then the most used part.
+    const keys = Array.from(count.keys()).sort((a, b) => (den.get(b) || 0) - (den.get(a) || 0) || count.get(b) - count.get(a));
     $('partsShared').innerHTML = keys.map(k => `<option value="${esc(k)}">${esc(pickName(cols.find(x => x.key === k) || { name: k, isNum: false }))}</option>`).join('');
     $('partsAsk').hidden = false;
     $('partsBtn').hidden = true;
@@ -824,9 +841,11 @@
       $('rulesStatus').className = 'note warn';
       $('rulesStatus').textContent = 'No rules imported. Without a rule, sums and counts add up and minimums and maximums carry over; set any other column\'s total on the Columns & totals tab.';
       $('rulesList').innerHTML = '';
+      $('rulesExport').disabled = $('rulesClear').disabled = true;
       return;
     }
     $('rulesStatus').className = 'note';
+    $('rulesExport').disabled = $('rulesClear').disabled = false;
     const TYPE = { sum: 'Sum', avg: 'Average', min: 'Minimum', max: 'Maximum', median: 'Median', count: 'Count', countd: 'Distinct count', none: 'No total' };
     $('rulesStatus').textContent = r.doc.rules.length + (r.doc.rules.length === 1 ? ' rule' : ' rules') + (r.source ? ' from ' + r.source : '') + (r.importedAt ? ', imported ' + new Date(r.importedAt).toLocaleString() : '') + '. First match wins; anything unmatched uses ' + TYPE[(r.doc.default && r.doc.default.type) || 'sum'] + '. Rule {rest} means the rest of the column name. A column whose header follows a parameter matches on the header it shows first, so its total and format follow the parameter.';
     $('rulesList').innerHTML = r.doc.rules.map(x => '<li>' + esc(describeRule(x)) + '</li>').join('');
@@ -910,6 +929,7 @@
     }));
     wireColors();
     $('partsBtn').addEventListener('click', partsAsk);
+    ['showFilters', 'allowViewerLayout'].forEach(id => $(id).addEventListener('change', dimDependents));
     $('safeTotals').addEventListener('change', e => { cfg.totalsDefaults = e.target.checked ? 'safe' : 'legacy'; renderColumns(); });
     $('partsFill').addEventListener('click', partsFill);
     $('partsCancel').addEventListener('click', partsClose);

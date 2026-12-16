@@ -2,6 +2,14 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.9.1 (2026-12-16)
+
+**Improved**
+- Format: switching tabs starts the new tab at the top instead of keeping the last tab's scroll position.
+- Format: settings that only work with another one on are greyed out while it's off, keeping their values: "Text filters match" needs the filter row, and weighted averages need viewers to be able to change the layout.
+- Format: "Show ratio parts under ratio columns" now suggests the field your ratios most often divide by, such as Sales for Profit ÷ Sales, and its buttons match the rest of Format.
+- Format: "Download current rules" and "Remove rules" are unavailable when no rules are imported.
+
 ## 1.9.0 (2026-12-15)
 
 **Added**
