@@ -2,6 +2,19 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.10.0 (2026-12-19)
+
+**Added**
+- Trends (Format → Columns & totals → Trends): put a date on the sheet as a full date, such as Order Date at the Month level, and pick it as the Date field. Then show trends as columns of their own, one per number you tick, and as a line under number columns (pick Trend by as a Second or Third line, or add it under every sum or ratio column at once). Each trend runs in date order, as a line or as columns, and the totals row and subtotal rows show their own.
+- Trend columns are named after their number's header, take the date field's place in the table, hide when their number is hidden, and can be moved and renamed from their menu.
+- A trend can show a sum, such as Sales, or a ratio, such as Profit Ratio, worked out in each period from its parts. A period with no rows counts as 0 for a sum; for a ratio, a period with no value, or whose denominator adds up to zero, is a gap. Periods with no value → Show as 0 shows those as 0 instead, as ZN() does, so every trend draws one line across its periods.
+- Rows the numbers count (Format → Columns & totals): a trend often needs more dates than the table reports, such as 6 weeks of trend for a 1-week selection. Keep the extra dates on the sheet, mark the reported rows with a True/False or Current field on Detail, and pick it here: number columns, totals and the split's chart count only those rows, while trends use all rows, or only those where a second field (Trend rows) is True. If the picked field leaves the sheet, the table shows no rows and says why.
+- Each row is on its own scale, so its shape shows; Scale → One scale for all rows compares sizes instead. A gray line marks zero when a trend's values go both above and below it.
+- Hover a trend, or move to it with the keyboard, for a larger chart with each period's value, the change over the range and the highest and lowest; screen readers hear the same. On a line, a dot marks the latest period and any period with gaps on both sides. A trend column sorts by the latest period or by the change over the range.
+- Trend color (Style → Chart colors): trends can have their own color; without one they use the first chart color.
+- Excel, CSV and copies get one column per period for a trend column. Trend lines under columns are left out of downloads and copies, which keep each column's own value.
+- Format has a How to use Totals Table link at the top, which opens this guide.
+
 ## 1.9.1 (2026-12-16)
 
 **Improved**

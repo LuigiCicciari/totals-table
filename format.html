@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Totals Table: Format</title>
-  <link rel="stylesheet" href="css/format.css?v=202612161200">
+  <link rel="stylesheet" href="css/format.css?v=202612191400">
 </head>
 <body>
   <header>
-    <h1>Format table</h1>
+    <div class="headrow"><h1>Format table</h1> <a id="helpLink" href="https://github.com/LuigiCicciari/totals-table#readme" target="_blank" rel="noopener noreferrer">How to use Totals Table<span class="sr"> (opens in a new window)</span></a></div>
     <nav role="tablist">
       <button role="tab" data-tab="display" aria-selected="true">Display</button>
       <button role="tab" data-tab="columns" aria-selected="false">Columns &amp; totals</button>
@@ -70,8 +70,9 @@
           <li><b>Header:</b> blank uses the parameter value or the field name.</li>
           <li><b>Description:</b> a short note shown in the header tooltip and read by screen readers.</li>
           <li><b>Show repeated values once:</b> blanks a text value that repeats the row above, like a printed report.</li>
-          <li><b>Second line, Third line:</b> up to two more fields drawn in smaller text under the column's value, for example Profit under Profit Ratio. Each field totals by its own rule, the column sorts by its own value, and the fields under it are hidden as columns. Downloads and copies put each field in a column of its own. The list suggests the column's % of total, % of group and the parts of its ratio total first. The header shows the column's own name; tick "Name every line in the header" to list the others too. Adding a line raises the row height to Tall when needed. <b>Show ratio parts under ratio columns</b> does a whole sheet at once: name the field your ratios share (such as Sales in Profit Ratio = Profit ÷ Sales) and each ratio column gets its other part underneath.</li>
+          <li><b>Second line, Third line:</b> up to two more fields drawn in smaller text under the column's value, for example Profit under Profit Ratio. Each field totals by its own rule, the column sorts by its own value, and the fields under it are hidden as columns. Downloads and copies put each field in a column of its own, except trend lines, which are left out. The list suggests the column's % of total, % of group and the parts of its ratio total first. The header shows the column's own name; tick "Name every line in the header" to list the others too. Adding a line raises the row height to Tall when needed. <b>Show ratio parts under ratio columns</b> does a whole sheet at once: name the field your ratios share (such as Sales in Profit Ratio = Profit ÷ Sales) and each ratio column gets its other part underneath.</li>
           <li><b>Group:</b> columns with the same group name get a shared header above them. Blank means none.</li>
+          <li><b>Trends:</b> pick a date field on Detail, then tick trend columns or add a trend line under each number. For a trend over more dates than the table reports, such as 6 weeks for a 1-week table, see "Trends with two date ranges" in How to use Totals Table, linked at the top.</li>
           <li><b>Header from parameter:</b> "Auto" links a column to the parameter with the same name, or to one with a dotted prefix such as "east.Column 1". It can't see your calculations, so if a field uses a differently named parameter, choose it here. When several prefixed sets fit, pick one column's parameter and the other columns follow that prefix.</li>
           <li><b>Total:</b> "Auto" follows the imported rules. Without one, sums and counts add up and minimums and maximums carry over; anything else (averages, calculations such as ratios, distinct counts, medians) shows "Not set" until you choose, because adding those up gives a wrong number. "Average of rows" averages the rows shown, each counting once, which isn't always Tableau's own overall average. A total chosen here stays the same whichever field a parameter shows.</li>
           <li><b>Hide when:</b> hides the column while a parameter has one of the listed values.</li>
@@ -88,6 +89,30 @@
           <label class="field">Sort by share of <select id="splitSortBy"></select></label>
         </div>
         <p class="muted small" id="splitNote" role="status"></p>
+      </fieldset>
+      <fieldset id="scopeBox">
+        <legend>Rows the numbers count</legend>
+        <p class="muted small">To show a trend over more dates than the table reports, keep the extra dates on the sheet and mark the reported rows with a True/False or Current field, such as <code>[Order Date] &gt;= [Start Date] AND [Order Date] &lt;= [End Date]</code>. Put it on Detail and pick it here: number columns, totals and the split's chart count only those rows, and a row with none of them is left out. Trends use all rows, or the ones picked under Trends → Trend rows.</p>
+        <div class="splitgrid">
+          <label class="field">Count <select id="scopeField"><option value="">All rows on the sheet</option></select></label>
+        </div>
+        <p class="muted small" id="scopeNote" role="status"></p>
+      </fieldset>
+      <fieldset id="trendBox">
+        <legend>Trends</legend>
+        <p class="muted small">Put a date field, such as MONTH(Order Date) or a Week of field, on Detail and pick it here. Then show trends as columns of their own, as a line under number columns, or both. Sums add up per period; ratios are worked out from their parts. Hover a trend for its periods.</p>
+        <div class="splitgrid">
+          <label class="field">Date field <select id="trendField"><option value="">None</option></select></label>
+          <label class="field">Trend rows <select id="trendWindow"><option value="">All rows on the sheet</option></select></label>
+          <label class="field">Chart <select id="trendChart"><option value="line">Line</option><option value="cols">Columns</option></select></label>
+          <label class="field">Periods with no value <select id="trendEmpty"><option value="">Leave a gap</option><option value="zero">Show as 0</option></select></label>
+          <label class="field">Scale <select id="trendScale"><option value="">Each row on its own scale</option><option value="shared">One scale for all rows</option></select></label>
+          <label class="field">Trend columns sort by <select id="trendSortBy"><option value="">The latest period</option><option value="change">The change over the range</option></select></label>
+        </div>
+        <div class="field" role="group" aria-labelledby="trendColsLbl"><span id="trendColsLbl">Trend columns</span> <span class="muted small">Each adds a column; rename it from its menu.</span><div id="trendCols" class="chklist"></div></div>
+        <div class="field"><span>Trend lines under columns</span> <span class="muted small">Or pick Trend as a Second or Third line in the list below.</span>
+          <div><button type="button" id="trendLinesAdd" class="btn">Add under every sum or ratio column</button> <button type="button" id="trendLinesOff" class="btn">Remove all trend lines</button></div></div>
+        <p class="muted small" id="trendNote" role="status"></p>
       </fieldset>
       <div class="fillparts">
         <button type="button" id="partsBtn" class="btn">Show ratio parts under ratio columns</button>
@@ -161,7 +186,7 @@
       </div>
       <div class="buttons"><button type="button" id="stReset" class="btn">Reset table style to the original</button></div>
       <h2 class="sub">Chart colors</h2>
-      <p class="muted small">For the chart column made by Split rows by. Totals Table can't read your workbook's color palettes, so import them from your Tableau Preferences.tps file (in My Tableau Repository), paste color codes, or keep the default. Pin a color to a value to keep it whatever the palette.</p>
+      <p class="muted small">For the chart column made by Split rows by, and for trends. Totals Table can't read your workbook's color palettes, so import them from your Tableau Preferences.tps file (in My Tableau Repository), paste color codes, or keep the default. Pin a color to a value to keep it whatever the palette.</p>
       <div class="ccpal"><span id="ccChips" class="ccchips" aria-label="Palette colors"></span> <span id="ccName" class="muted small"></span></div>
       <div class="buttons ccbtns">
         <button type="button" id="ccImport" class="btn">Import palette file…</button>
@@ -170,6 +195,7 @@
         <button type="button" id="ccDefault" class="btn">Use the default colors</button>
       </div>
       <label class="field">Or paste color codes <input type="text" id="ccPaste" placeholder="#4E79A7, #F28E2B, …" size="44"> <button type="button" id="ccPasteApply" class="btn">Use these</button></label>
+      <div class="field">Trend color <input type="color" id="ccTrend" aria-label="Trend color"> <button type="button" id="ccTrendReset" class="btn">Use the first chart color</button> <span id="ccTrendNote" class="muted small"></span></div>
       <p class="muted small" id="ccNote" role="status"></p>
       <table class="cols" id="ccPinTable" hidden>
         <thead><tr><th>Value</th><th>Color</th><th>Pinned</th></tr></thead>
@@ -230,10 +256,10 @@
   </footer>
 
   <script src="lib/tableau.extensions.1.latest.min.js"></script>
-  <script src="src/boot.js?v=202612161200"></script>
-  <script src="src/rules.js?v=202612161200"></script>
-  <script src="src/exporter.js?v=202612161200"></script>
-  <script src="src/table.js?v=202612161200"></script>
-  <script src="src/format.js?v=202612161200"></script>
+  <script src="src/boot.js?v=202612191400"></script>
+  <script src="src/rules.js?v=202612191400"></script>
+  <script src="src/exporter.js?v=202612191400"></script>
+  <script src="src/table.js?v=202612191400"></script>
+  <script src="src/format.js?v=202612191400"></script>
 </body>
 </html>

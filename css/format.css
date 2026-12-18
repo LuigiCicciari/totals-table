@@ -5,6 +5,9 @@ body { display: flex; flex-direction: column; font-family: "Segoe UI", system-ui
 button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid #1f6feb; outline-offset: 1px; }
 header { padding: 12px 18px 0; background: #f6f8fa; border-bottom: 1px solid #d1d9e0; }
+.headrow { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+#helpLink { font-size: 13px; color: #0969da; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 h1 { font-size: 15px; margin: 0 0 8px; }
 nav { display: flex; gap: 4px; }
 nav button { border: 0; background: none; padding: 7px 12px; cursor: pointer; color: #59636e; border-bottom: 2px solid transparent; margin-bottom: -1px; }
@@ -80,6 +83,8 @@ h2.sub { font-size: 13px; margin: 14px 0 4px; }
 .fillparts { margin: 6px 0 2px; }
 .splitgrid { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .splitgrid select { max-width: 220px; }
+.chklist { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 4px 0 2px; }
+.chklist label { display: inline-flex; align-items: center; gap: 4px; font-weight: normal; }
 .ccchips { display: inline-flex; gap: 3px; vertical-align: middle; }
 .ccchip { display: inline-block; width: 16px; height: 16px; border-radius: 3px; border: 1px solid rgba(0,0,0,.15); }
 .ccbtns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
