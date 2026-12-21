@@ -35,7 +35,7 @@
   // How many stacked lines fit in a row of this height.
   const linesFit = (h, size) => Math.max(1, Math.floor((h - 6) / (size === 'large' ? 17 : size === 'small' ? 14 : 15)));
   // Semantic version (MAJOR.MINOR.PATCH); see CHANGELOG.md. The ?v= tags in the HTML are only for browser caches.
-  const VERSION = '1.11.0';
+  const VERSION = '1.11.1';
   const calcKey = d => d.kind === 'rank' ? '__rank:' + (d.dir || 'desc') + ':' + d.src : d.kind === 'run' || d.kind === 'pgrp' ? '__' + d.kind + ':' + d.src : '__' + d.kind + ':' + d.src + '|' + d.other;
 
   function defaults() {
@@ -1006,6 +1006,8 @@
         h += `<div class="tp-ctip-n">Sorting this column orders rows by ${mx.sortBy === 'change' ? 'the change over the range' : 'the latest period'}.</div>`;
         return h;
       }
+      // A period's tooltip leads with the number: "Sales by Order Month".
+      h = `<div class="tp-ctip-h">${esc(mcol.key ? this.labelFor(mcol) : '')}<span> by ${esc(mx.name)}</span></div>`;
       const s = this.trendSeries(a), t = this.trendStats(s);
       if (t.last < 0) return h + '<div class="tp-ctip-n">Nothing to show</div>';
       const f = v => v == null ? 'no value' : R.formatNumber(v, mcol.spec);
@@ -1015,7 +1017,7 @@
       if (from) h += `<div class="tp-ctip-n">and ${from} earlier ${from === 1 ? 'period' : 'periods'}</div>`;
       if (t.last > t.first) {
         if (t.change != null) h += `<div class="tp-ctip-n">${esc(mx.values[t.first] + ' to ' + mx.values[t.last])}: ${esc(this.trendChangeText(t.change).slice(2))}</div>`;
-        h += `<div class="tp-ctip-n">Highest ${esc(mx.values[t.hi] + ' ' + f(s[t.hi]))}, lowest ${esc(mx.values[t.lo] + ' ' + f(s[t.lo]))}</div>`;
+        h += `<div class="tp-ctip-n">High: ${esc(f(s[t.hi]) + ' (' + mx.values[t.hi] + ')')}</div><div class="tp-ctip-n tp-ctip-n2">Low: ${esc(f(s[t.lo]) + ' (' + mx.values[t.lo] + ')')}</div>`;
       }
       return h;
     }
@@ -1055,7 +1057,8 @@
         s.forEach((v, k) => { if (v == null) { open = false; return; } d += (open ? 'L' : 'M') + x(k) + ' ' + y(v); open = true; });
         body += `<path d="${d}" fill="none" stroke="${color}" stroke-width="${big ? 2 : 1.5}" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
         // A period with gaps on both sides has no line to sit on, so it gets a small dot.
-        const lone = s.map((v, k) => v != null && k !== t.last && (k === 0 || s[k - 1] == null) && (k === P - 1 || s[k + 1] == null) ? 'M' + x(k) + ' ' + y(v) + 'h0' : '').join('');
+        // The larger chart in a tooltip marks every period, to match the list under it.
+        const lone = s.map((v, k) => v != null && k !== t.last && (big || ((k === 0 || s[k - 1] == null) && (k === P - 1 || s[k + 1] == null))) ? 'M' + x(k) + ' ' + y(v) + 'h0' : '').join('');
         if (lone) body += `<path d="${lone}" stroke="${color}" stroke-width="${big ? 5 : 3.5}" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
         body += `<path d="M${x(t.last)} ${y(s[t.last])}h0" stroke="${color}" stroke-width="${big ? 7 : 5}" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
       }

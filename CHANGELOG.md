@@ -2,6 +2,14 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.11.1 (2026-12-21)
+
+**Changed**
+- A trend's hover leads with the number ("Sales by Order Month"), marks every period on its larger chart, and shows the high and low on two lines.
+
+**Fixed**
+- The end dot of a trend line under a number was cut in half by the cell.
+
 ## 1.11.0 (2026-12-21)
 
 **Added**
