@@ -24,16 +24,38 @@
 
   // Settings that only work with another one on are greyed out (their values are kept) while it's off.
   function dimDependents() {
-    for (const [id, parent] of [['filterMode', 'showFilters'], ['viewerWeights', 'allowViewerLayout']]) {
+    for (const [id, parent] of [['filterMode', 'showFilters'], ['filterLists', 'showFilters'], ['viewerWeights', 'allowViewerLayout']]) {
       const off = !$(parent).checked;
       $(id).disabled = off;
       $(id).closest('label').classList.toggle('dim', off);
     }
+    // Date levels are for the filter row's date ranges.
+    const noRow = !$('showFilters').checked;
+    $('dateLevelBox').classList.toggle('dim', noRow);
+    $('dateLevels').querySelectorAll('select').forEach(x => { x.disabled = noRow; });
+  }
+
+  // One picker per date field on the sheet. Levels its dates don't fit can't be picked, unless already saved.
+  const LEVEL_TEXT = { exact: 'Exact dates', week: 'Week', month: 'Month', quarter: 'Quarter', year: 'Year' };
+  function renderDateLevels() {
+    const info = (splitInfo && splitInfo.dateLevels) || {};
+    const keys = Object.keys(info);
+    $('dateLevelBox').hidden = !keys.length;
+    $('dateLevels').innerHTML = keys.map((k, i) => {
+      const d = info[k], set = (cfg.dateLevels || {})[k] || '';
+      const opt = u => { const fits = u === 'exact' || d.fits.includes(u); return `<option value="${u}"${u === set ? ' selected' : ''}${fits || u === set ? '' : ' disabled'}>${LEVEL_TEXT[u]}${fits ? '' : ' (dates don\'t fit)'}</option>`; };
+      const warn = set && set !== 'exact' && !d.fits.includes(set) ? ` <span class="small lvlwarn">Its dates don't all fit ${LEVEL_TEXT[set].toLowerCase()}s right now, so they match exactly.</span>` : '';
+      const shown = (cols.find(c => c.key === k) || {}).shown;
+      return `<label class="field">${esc(nameOf(k) + (shown ? ' (now showing ' + shown + ')' : ''))} <select data-k="${esc(k)}" id="dateLevel${i}"><option value="">Automatic (${d.auto ? LEVEL_TEXT[d.auto].toLowerCase() : 'exact dates'})</option>${['exact', 'week', 'month', 'quarter', 'year'].map(opt).join('')}</select>${warn}</label>`;
+    }).join('');
   }
 
   function fillSimple() {
     $('showFilters').checked = cfg.showFilters;
     $('filterMode').value = cfg.filterMode;
+    $('filterLists').checked = !!cfg.filterLists;
+    renderDateLevels();
+    dimDependents();
     $('showSearch').checked = cfg.showSearch;
     $('showTooltips').checked = cfg.showTooltips;
     $('allowViewerLayout').checked = cfg.allowViewerLayout;
@@ -67,6 +89,9 @@
     readSplit();
     cfg.showFilters = $('showFilters').checked;
     cfg.filterMode = $('filterMode').value;
+    cfg.filterLists = $('filterLists').checked;
+    cfg.dateLevels = {};
+    $('dateLevels').querySelectorAll('select').forEach(s => { if (s.value) cfg.dateLevels[s.dataset.k] = s.value; });
     cfg.showSearch = $('showSearch').checked;
     cfg.showTooltips = $('showTooltips').checked;
     cfg.allowViewerLayout = $('allowViewerLayout').checked;

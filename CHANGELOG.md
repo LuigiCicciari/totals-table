@@ -2,6 +2,18 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.11.0 (2026-12-21)
+
+**Added**
+- Value lists in the filter row (Format → Display → "Text columns get a list of values to tick", off by default): a ▾ button next to a text column's filter box opens its values with row counts, a search box, and Select all and Clear. Ticks apply at once. The list shows the values still in rows the other filters keep, the first 1,000 A to Z, and searched buttons say what they cover ("Select the 2 shown"). Ticks and right-click Keep only / Exclude are the same filter.
+- Date ranges in the filter row: date columns get From and To (both days included) and quick ranges (Last 7 days, Last 30 days, This month, Last month, counted from today in the viewer's browser; one with none of the sheet's dates shows "no data" and can't be picked) instead of a text box. A chip above the table and the Excel "Download info" tab show the range. A date at the week, month, quarter or year level shows when any of its days is in the range, with that whole period's numbers. Dates from calculations match exactly unless the author sets their level under Format → Display → Date levels for date ranges; only levels the dates fit can be picked.
+- Saved layouts keep the table filters and bring them back. Layouts saved before 1.11.0 leave the current filters as they are.
+- Keyboard: Alt+Down opens a list or date range, Up and Down move through values, Space ticks, Esc returns to the box.
+
+**Fixed**
+- The chips above the table (Keep only, Exclude, Top N and Custom layout · Reset) were squeezed to a small square since 1.9.0, because a chart's color swatch used the same style name.
+- A column-chart trend whose periods are all 0 drew an empty cell; it now shows a baseline, as a line trend shows a flat line.
+
 ## 1.10.0 (2026-12-19)
 
 **Added**

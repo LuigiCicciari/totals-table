@@ -11,6 +11,11 @@
   const FREEZE_MAX = 0.6;
   const MAX_LEVELS = 3;
   const NUL = '\u0000null';
+  const DAY = 864e5;
+  // Quick date ranges in the filter row, counted from today in the viewer's browser.
+  const DATE_PRESETS = { '7d': 'Last 7 days', '30d': 'Last 30 days', month: 'This month', lastmonth: 'Last month' };
+  // A value list shows this many values; search finds the rest.
+  const LIST_MAX = 1000;
   // Split rows: the chart column's key, the label for rows with no split value, and the default chart colors.
   const MIX_KEY = '__mix';
   // The trend column's key, and the values that put a row in scope (the same words OnlyBANS reads as Current).
@@ -30,7 +35,7 @@
   // How many stacked lines fit in a row of this height.
   const linesFit = (h, size) => Math.max(1, Math.floor((h - 6) / (size === 'large' ? 17 : size === 'small' ? 14 : 15)));
   // Semantic version (MAJOR.MINOR.PATCH); see CHANGELOG.md. The ?v= tags in the HTML are only for browser caches.
-  const VERSION = '1.10.0';
+  const VERSION = '1.11.0';
   const calcKey = d => d.kind === 'rank' ? '__rank:' + (d.dir || 'desc') + ':' + d.src : d.kind === 'run' || d.kind === 'pgrp' ? '__' + d.kind + ':' + d.src : '__' + d.kind + ':' + d.src + '|' + d.other;
 
   function defaults() {
@@ -38,6 +43,10 @@
       v: 1,
       showFilters: false,
       filterMode: 'contains',
+      // Text columns in the filter row get a list of their values to tick.
+      filterLists: false,
+      // Per date field: its level ('week', 'month', 'quarter', 'year') or 'exact'; missing means read it from Tableau.
+      dateLevels: {},
       showSearch: false,
       showTooltips: true,
       allowViewerLayout: true,
@@ -125,7 +134,9 @@
     out.chartColors = { colors: Array.isArray(cc.colors) ? cc.colors.filter(hex).slice(0, 40) : [], name: typeof cc.name === 'string' ? cc.name.slice(0, 80) : '', pins: Object.create(null), trend: hex(cc.trend) ? cc.trend : '' };
     if (cc.pins && typeof cc.pins === 'object') for (const k of Object.keys(cc.pins).slice(0, 200)) if (hex(cc.pins[k])) out.chartColors.pins[k] = cc.pins[k];
     out.lastRows = pick(defaults().lastRows, saved.lastRows);
-    for (const k of ['showFilters', 'showSearch', 'showTooltips', 'allowViewerLayout', 'viewerWeights', 'autoHideNone', 'filterMode']) { const def = defaults()[k]; if (typeof out[k] !== typeof def) out[k] = def; }
+    for (const k of ['showFilters', 'showSearch', 'showTooltips', 'allowViewerLayout', 'viewerWeights', 'autoHideNone', 'filterMode', 'filterLists']) { const def = defaults()[k]; if (typeof out[k] !== typeof def) out[k] = def; }
+    out.dateLevels = {};
+    if (saved.dateLevels && typeof saved.dateLevels === 'object') for (const k of Object.keys(saved.dateLevels).slice(0, 200)) if (k !== '__proto__' && LEVEL_NAMES.includes(saved.dateLevels[k])) out.dateLevels[k] = saved.dateLevels[k];
     out.sharedLayouts = Array.isArray(saved.sharedLayouts) ? saved.sharedLayouts.filter(x => x && typeof x.name === 'string' && x.name.trim()).map(cleanEntry) : [];
     // Settings come from the workbook; keep only well-formed layout values and real hex colors.
     const lay = saved.layout && typeof saved.layout === 'object' ? saved.layout : {};
@@ -1028,7 +1039,9 @@
       // Trends have their own color, else the first chart color.
       const color = this.cfg.chartColors.trend || this.cfg.chartColors.colors[0] || MIX_PALETTE[0];
       let body = '';
-      if (cross) body += `<line x1="0" x2="100" y1="${y(0)}" y2="${y(0)}" stroke="#8c959f" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
+      // Columns that are all 0 have no bars, so a baseline shows the 0s, as a flat line does.
+      const flat0 = cols && s.every(v => v == null || v === 0);
+      if (cross || flat0) body += `<line x1="0" x2="100" y1="${y(0)}" y2="${y(0)}" stroke="#8c959f" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
       if (cols) {
         const bw = 100 / P, y0 = +y(0);
         s.forEach((v, k) => {
@@ -1084,7 +1097,13 @@
       }
       const ratioKeys = nums.filter((c, j) => specs[j].type === 'ratio').map(c => c.key);
       const dateKeys = text.filter(c => c.isDate || src.dates[c.key]).map(c => c.key);
-      return { sumKeys, ratioKeys, dateKeys, source: src.n, counts, nValues, onCounts, complete: !!src.complete };
+      // For each date field: the level Tableau gives it, and the levels its dates fit.
+      const dateLevels = {};
+      for (const c of text) if (dateKeys.includes(c.key)) {
+        const v = c.isDate ? src.raw[c.key] : src.dates[c.key], auto = datePeriod(c.key, v);
+        dateLevels[c.key] = { auto: auto ? auto.unit : '', fits: LEVEL_NAMES.filter(u => u !== 'exact' && datePeriod(c.key, v, u)) };
+      }
+      return { sumKeys, ratioKeys, dateKeys, dateLevels, source: src.n, counts, nValues, onCounts, complete: !!src.complete };
     }
 
     // A chart can't go in a spreadsheet cell, so copies and downloads get one column per value, with its amount.
@@ -1591,6 +1610,14 @@
           else if (mode === 'exact') tests.push(i => fmt[i] != null && fmt[i].toLowerCase() === q);
           else tests.push(i => fmt[i] != null && fmt[i].toLowerCase().indexOf(q) >= 0);
         }
+        const span = this.isDateCol(c) && this.dateSpan(f);
+        if (span) {
+          const d = c.isDate ? st.raw[c.key] : st.dates[c.key];
+          const per = this.datePeriodOf(c);
+          // A week, month, quarter or year shows when any of its days is in the range; other dates match exactly.
+          if (per) tests.push(i => d[i] != null && d[i] < span[1] && per.end(d[i]) > span[0]);
+          else tests.push(i => d[i] != null && d[i] >= span[0] && d[i] < span[1]);
+        }
         if (f.keep || f.exclude) {
           const fmt = st.fmt[c.key], raw = st.raw[c.key];
           const v = c.isNum ? i => (raw[i] === raw[i] && raw[i] != null ? raw[i] : NUL) : i => fmt[i] == null ? NUL : fmt[i];
@@ -1994,7 +2021,7 @@
           return this.refresh();
         }
         const b = e.target.closest('button[data-k]');
-        if (b) this.clearValueFilter(b.dataset.k);
+        if (b) this.clearValueFilter(b.dataset.k, !!b.dataset.d);
       });
       q('.tp-cols').addEventListener('click', e => this.openColumnsPicker(e.currentTarget));
       q('.tp-dl').addEventListener('click', e => this.onDownloadClick(e.currentTarget));
@@ -2041,6 +2068,8 @@
       if (st) {
         for (const c of this.view.cols) {
           const f = this.filters[c.key];
+          const dt = f && this.isDateCol(c) && this.dateFilterText(f);
+          if (dt) chips.push(`<button type="button" class="tp-chip tp-vchip" data-k="${esc(c.key)}" data-d="1" title="${esc(c.label + ': ' + dt + '\nClick to remove this filter')}">${esc(c.label + ': ' + dt)} ✕</button>`);
           if (!f || !(f.keep || f.exclude)) continue;
           const name = v => this.valueText(c, v);
           const list = (f.keep || f.exclude).map(name);
@@ -2320,9 +2349,15 @@
         cols.forEach((c, i) => {
           const f = this.filters[c.key] || {};
           if (c.virtual || c.chart) { h += `<div ${this.cellAttrs(c, 'tp-f')}></div>`; return; }
+          if (this.isDateCol(c)) {
+            const t = this.dateFilterText(f);
+            h += `<div ${this.cellAttrs(c, 'tp-f')}><button type="button" class="tp-fd${t ? ' on' : ''}" data-fd="${i}" aria-haspopup="dialog" aria-label="${esc('Date range for ' + c.label + ': ' + (t || 'any date'))}">${esc(t || 'Any date')}<span aria-hidden="true">▾</span></button></div>`;
+            return;
+          }
+          const list = !c.isNum && this.cfg.filterLists ? `<button type="button" class="tp-fl${f.keep || f.exclude ? ' on' : ''}" data-fl="${i}" aria-haspopup="dialog" aria-label="${esc('Pick ' + c.label + ' values' + (f.keep || f.exclude ? ', filtered' : ''))}">▾</button>` : '';
           h += `<div ${this.cellAttrs(c, 'tp-f')}>` + (c.isNum
             ? `<input data-i="${i}" data-k="min" type="number" step="any" placeholder="min" value="${esc(f.min || '')}" aria-label="Minimum ${esc(c.label)}"><input data-i="${i}" data-k="max" type="number" step="any" placeholder="max" value="${esc(f.max || '')}" aria-label="Maximum ${esc(c.label)}">`
-            : `<input data-i="${i}" data-k="text" type="search" placeholder="Filter" value="${esc(f.text || '')}" aria-label="Filter ${esc(c.label)}">`) + '</div>';
+            : `<input data-i="${i}" data-k="text" type="search" placeholder="Filter" value="${esc(f.text || '')}" aria-label="Filter ${esc(c.label)}">${list}`) + '</div>';
         });
         h += '</div>';
       }
@@ -2551,6 +2586,10 @@
         if (gm) { this.openGroupMenu(+gm.dataset.s, gm); return; }
         const menu = e.target.closest('.tp-hm');
         if (menu) { this.openColumnMenu(+menu.dataset.i, menu); return; }
+        const fl = e.target.closest('.tp-fl');
+        if (fl) { this.openValueList(+fl.dataset.fl, fl); return; }
+        const fd = e.target.closest('.tp-fd');
+        if (fd) { this.openDateFilter(+fd.dataset.fd, fd); return; }
         if (this.suppressClick || e.target.closest('.tp-rz,.tp-fzh,input')) return;
         const cell = e.target.closest('.tp-h');
         if (!cell) return;
@@ -2559,13 +2598,20 @@
       });
       this.head.addEventListener('keydown', e => {
         // Filter boxes: Enter, Esc, Up and Down go back to moving around the table.
-        const inp = e.target.closest('input[data-i]');
+        const btn = e.target.closest('button[data-fl],button[data-fd]');
+        // Alt+Down opens a column's value list or date range, from its box or its button.
+        if (e.altKey && e.key === 'ArrowDown') {
+          const b = btn || (e.target.closest('.tp-f') && e.target.closest('.tp-f').querySelector('button[data-fl]'));
+          if (b) { e.preventDefault(); b.click(); }
+          return;
+        }
+        const inp = btn || e.target.closest('input[data-i]');
         if (!inp) return;
-        // Number boxes keep Up and Down for stepping, and Esc first clears a box that has text.
+        // Number boxes keep Up and Down for stepping, and Esc first clears a box that has text. Buttons keep Enter.
         const upDown = (e.key === 'ArrowUp' || e.key === 'ArrowDown') && inp.type !== 'number';
-        if (!(e.key === 'Enter' || upDown || (e.key === 'Escape' && !inp.value))) return;
+        if (!((e.key === 'Enter' && !btn) || upDown || (e.key === 'Escape' && !inp.value))) return;
         e.preventDefault();
-        this.kc = { k: this.navPre().indexOf('f'), c: +inp.dataset.i };
+        this.kc = { k: this.navPre().indexOf('f'), c: +(btn ? btn.dataset.fl || btn.dataset.fd : inp.dataset.i) };
         this.scroller.focus({ preventScroll: true });
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') this.moveTo(this.kc.k + (e.key === 'ArrowUp' ? -1 : 1), this.kc.c);
         else this.syncActive();
@@ -2998,10 +3044,203 @@
       this.refresh();
     }
 
-    clearValueFilter(key) {
+    clearValueFilter(key, dates) {
       const f = this.filters[key];
-      if (f) { delete f.keep; delete f.exclude; }
+      if (f && dates) { delete f.from; delete f.to; delete f.preset; } else if (f) { delete f.keep; delete f.exclude; }
       this.refresh();
+    }
+
+    // ---------- value lists and date ranges ----------
+
+    isDateCol(c) { return !!c && !c.isNum && !c.virtual && !c.chart && (c.isDate || !!(this.store && this.store.dates[c.key])); }
+
+    // A date range as [first day, day after the last) in the same UTC day numbers the data uses. Presets count back
+    // from today in the viewer's browser, so a saved "Last 7 days" stays current.
+    dateSpan(f) {
+      if (!f) return null;
+      const now = new Date(), y = now.getFullYear(), m = now.getMonth(), today = Date.UTC(y, m, now.getDate());
+      const p = { '7d': [today - 6 * DAY, today + DAY], '30d': [today - 29 * DAY, today + DAY], month: [Date.UTC(y, m, 1), Date.UTC(y, m + 1, 1)], lastmonth: [Date.UTC(y, m - 1, 1), Date.UTC(y, m, 1)] }[f.preset];
+      if (p) return p;
+      const day = s => { const x = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return x ? Date.UTC(+x[1], +x[2] - 1, +x[3]) : null; };
+      const lo = day(f.from), hi = day(f.to);
+      if (lo == null && hi == null) return null;
+      return [lo == null ? -Infinity : lo, hi == null ? Infinity : hi + DAY];
+    }
+
+    datePeriodOf(c) {
+      const st = this.store;
+      if (!st.periods) st.periods = {};
+      const set = this.cfg.dateLevels[c.key] || '', k = c.key + '\u0000' + set;
+      if (!(k in st.periods)) st.periods[k] = datePeriod(c.key, c.isDate ? st.raw[c.key] : st.dates[c.key], set);
+      return st.periods[k];
+    }
+
+    dateFilterText(f) {
+      if (!f) return '';
+      if (DATE_PRESETS[f.preset]) return DATE_PRESETS[f.preset];
+      const show = s => { const x = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return x ? new Date(Date.UTC(+x[1], +x[2] - 1, +x[3])).toLocaleDateString(undefined, { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }) : ''; };
+      const a = show(f.from), b = show(f.to);
+      return a && b ? a + ' to ' + b : a ? 'From ' + a : b ? 'Up to ' + b : '';
+    }
+
+    // Applies a filter change at once, without redrawing the filter row a popup is anchored to.
+    applyFilterNow(anchor, c) {
+      this.range = null;
+      this.computeView();
+      this.renderBody(true);
+      this.renderTotalsOnly();
+      this.renderBar();
+      if (!anchor || !anchor.isConnected) return;
+      const f = this.filters[c.key] || {};
+      if (anchor.dataset.fd != null) {
+        const t = this.dateFilterText(f);
+        anchor.classList.toggle('on', !!t);
+        anchor.firstChild.textContent = t || 'Any date';
+        anchor.setAttribute('aria-label', 'Date range for ' + c.label + ': ' + (t || 'any date'));
+      } else {
+        anchor.classList.toggle('on', !!(f.keep || f.exclude));
+        anchor.setAttribute('aria-label', 'Pick ' + c.label + ' values' + (f.keep || f.exclude ? ', filtered' : ''));
+      }
+    }
+
+    // A column's values with their row counts, from the rows every other filter keeps (as Tableau's "Only relevant values").
+    valueCounts(c) {
+      const st = this.store, keep = this.filters[c.key];
+      const own = keep ? Object.assign({}, keep) : null;
+      if (own) { delete own.keep; delete own.exclude; delete own.text; }
+      if (own) this.filters[c.key] = own; else delete this.filters[c.key];
+      let idx;
+      try { idx = this.filterRows(this.viewCols || this.view.cols); } finally { if (keep) this.filters[c.key] = keep; else delete this.filters[c.key]; }
+      const fmt = st.fmt[c.key], counts = new Map();
+      for (const i of idx) { const v = fmt[i] == null ? NUL : fmt[i]; counts.set(v, (counts.get(v) || 0) + 1); }
+      return Array.from(counts.entries()).sort((a, b) => (a[0] === NUL) - (b[0] === NUL) || collator.compare(a[0], b[0]));
+    }
+
+    openValueList(i, anchor) {
+      const c = this.view.cols[i];
+      if (!c) return;
+      const all = this.valueCounts(c);
+      const f = () => this.filters[c.key] = Object.assign({}, this.filters[c.key]);
+      // No list means every value is in; ticks change a Keep only list, unticks an Exclude list.
+      const ticked = v => { const x = this.filters[c.key] || {}; return x.keep ? x.keep.includes(v) : !(x.exclude || []).includes(v); };
+      const set = (vals, on) => {
+        const x = f();
+        if (x.keep) x.keep = on ? Array.from(new Set(x.keep.concat(vals))) : x.keep.filter(v => !vals.includes(v));
+        else { x.exclude = on ? (x.exclude || []).filter(v => !vals.includes(v)) : Array.from(new Set((x.exclude || []).concat(vals))); if (!x.exclude.length) delete x.exclude; }
+        if (x.keep && all.every(([v]) => x.keep.includes(v))) delete x.keep;
+      };
+      let q = '';
+      const shown = () => {
+        const want = q.toLowerCase();
+        const hit = all.filter(([v]) => !want || this.valueText(c, v).toLowerCase().includes(want));
+        const x = this.filters[c.key] || {}, marked = new Set(x.keep || x.exclude || []);
+        const out = hit.slice(0, LIST_MAX);
+        for (const e of hit.slice(LIST_MAX)) if (marked.has(e[0])) out.push(e);
+        return { hit, out };
+      };
+      const at = new Map(all.map((e, k) => [e[0], k]));
+      const items = () => {
+        const { hit, out } = shown();
+        const rows = out.map(([v, n]) => { const t = this.valueText(c, v); return `<label class="tp-vi"><input type="checkbox" data-v="${at.get(v)}"${ticked(v) ? ' checked' : ''} aria-label="${esc(t + ', ' + n.toLocaleString() + (n === 1 ? ' row' : ' rows'))}"><span class="t">${esc(t)}</span><span class="n" aria-hidden="true">${n.toLocaleString()}</span></label>`; }).join('');
+        const more = hit.length > out.length ? `<div class="tp-vln">Showing ${out.length.toLocaleString()} of ${hit.length.toLocaleString()} values. Search to find more.</div>` : '';
+        return (rows || '<div class="tp-vln">No values match.</div>') + more;
+      };
+      const head = () => q ? 'Select the ' + shown().hit.length.toLocaleString() + ' shown' : 'Select all';
+      const html = `<div class="tp-vlist" role="dialog" aria-label="${esc('Filter ' + c.label)}">
+        <input type="search" class="tp-vls" placeholder="Search values" aria-label="${esc('Search ' + c.label + ' values')}">
+        <div class="tp-vlb"><button type="button" data-va="all">Select all</button><button type="button" data-va="none">Clear</button></div>
+        <div class="tp-vlx" role="group" aria-label="${esc(c.label + ' values')}">${items()}</div></div>`;
+      this.openPop(anchor, html, pop => {
+        const box = pop.querySelector('.tp-vlx'), all1 = pop.querySelector('[data-va="all"]'), none1 = pop.querySelector('[data-va="none"]');
+        const redraw = () => { box.innerHTML = items(); all1.textContent = head(); none1.textContent = q ? 'Clear the ' + shown().hit.length.toLocaleString() + ' shown' : 'Clear'; };
+        pop.querySelector('.tp-vls').addEventListener('input', e => { q = e.target.value; redraw(); });
+        box.addEventListener('change', e => {
+          const k = e.target.dataset.v;
+          if (k == null) return;
+          set([all[+k][0]], e.target.checked);
+          this.applyFilterNow(anchor, c);
+        });
+        pop.querySelector('.tp-vlb').addEventListener('click', e => {
+          const b = e.target.closest('button[data-va]');
+          if (!b) return;
+          const vals = shown().hit.map(x => x[0]);
+          if (b.dataset.va === 'all') { if (q) set(vals, true); else { const x = f(); delete x.keep; delete x.exclude; } }
+          else if (q) set(vals, false); else { const x = f(); delete x.exclude; x.keep = []; }
+          redraw();
+          this.applyFilterNow(anchor, c);
+          this.say(b.dataset.va === 'all' ? 'Selected ' + vals.length + ' values' : 'Cleared ' + vals.length + ' values');
+        });
+        // Up and Down move between the values; Space ticks.
+        box.addEventListener('keydown', e => {
+          if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+          const boxes = Array.from(box.querySelectorAll('input'));
+          const at = boxes.indexOf(e.target);
+          if (at < 0) return;
+          e.preventDefault();
+          const to = e.key === 'Home' ? 0 : e.key === 'End' ? boxes.length - 1 : Math.max(0, Math.min(boxes.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)));
+          boxes[to].focus();
+        });
+        all1.textContent = head();
+      });
+    }
+
+    dateNote(c, lo, hi) {
+      const per = this.datePeriodOf(c);
+      const runs = ' Data runs ' + this.dateFilterText({ from: lo, to: hi }) + '.';
+      const set = this.cfg.dateLevels[c.key];
+      if (!per && set && set !== 'exact') return c.label + ' is set to go by ' + set + ', but its dates don\'t all fit, so they match exactly. Includes both days.' + runs;
+      if (!per) return 'Includes both days.' + runs;
+      return c.label + ' is by ' + per.unit + ': a ' + per.unit + ' shows when any of its days is in the range, with the whole ' + per.unit + '\'s numbers.' + runs;
+    }
+
+    openDateFilter(i, anchor) {
+      const c = this.view.cols[i];
+      if (!c) return;
+      const d = c.isDate ? this.store.raw[c.key] : this.store.dates[c.key];
+      let lo = Infinity, hi = -Infinity;
+      for (const t of d) if (t != null) { if (t < lo) lo = t; if (t > hi) hi = t; }
+      // A month's or week's data runs to its last day.
+      const per = this.datePeriodOf(c);
+      if (per && hi > -Infinity) hi = per.end(hi) - DAY;
+      const iso = t => t === Infinity || t === -Infinity ? '' : new Date(t).toISOString().slice(0, 10);
+      const f = () => this.filters[c.key] = Object.assign({}, this.filters[c.key]);
+      const cur = () => this.filters[c.key] || {};
+      const boxes = () => { const x = cur(), sp = this.dateSpan(x); return x.preset && sp ? [iso(sp[0]), iso(sp[1] - DAY)] : [x.from || '', x.to || '']; };
+      const [a0, b0] = boxes();
+      // Quick ranges count from today, so one that ends before the data starts, or starts after it ends, says so.
+      const none = k => { const sp = this.dateSpan({ preset: k }); return !(lo <= hi) || !sp || sp[0] > hi || sp[1] <= lo; };
+      const pre = Object.entries(DATE_PRESETS).map(([k, t]) => `<button type="button" data-dp="${k}" aria-pressed="${cur().preset === k}"${none(k) && cur().preset !== k ? ' disabled' : ''}>${esc(t)}${none(k) ? '<span class="tp-dnone"> · no data</span>' : ''}</button>`).join('') + '<button type="button" data-dp="">Any date</button>';
+      const html = `<div class="tp-dfil" role="dialog" aria-label="${esc('Date range for ' + c.label)}">
+        <div class="tp-dpre">${pre}</div>
+        <div class="tp-dbox"><label>From <input type="date" data-dk="from" value="${esc(a0)}" min="${iso(lo)}" max="${iso(hi)}"></label><label>To <input type="date" data-dk="to" value="${esc(b0)}" min="${iso(lo)}" max="${iso(hi)}"></label></div>
+        <div class="tp-vln">${lo <= hi ? esc(this.dateNote(c, iso(lo), iso(hi))) : 'No dates on the sheet.'}</div></div>`;
+      this.openPop(anchor, html, pop => {
+        const sync = () => {
+          const [a, b] = boxes();
+          pop.querySelector('[data-dk="from"]').value = a;
+          pop.querySelector('[data-dk="to"]').value = b;
+          pop.querySelectorAll('[data-dp]').forEach(x => x.setAttribute('aria-pressed', String(!!x.dataset.dp && cur().preset === x.dataset.dp)));
+        };
+        pop.querySelector('.tp-dpre').addEventListener('click', e => {
+          const b = e.target.closest('button[data-dp]');
+          if (!b) return;
+          const x = f();
+          delete x.from; delete x.to; delete x.preset;
+          if (b.dataset.dp) x.preset = b.dataset.dp;
+          sync();
+          this.applyFilterNow(anchor, c);
+          this.say(this.dateFilterText(x) || 'Any date');
+        });
+        pop.querySelector('.tp-dbox').addEventListener('change', e => {
+          const k = e.target.dataset.dk;
+          if (!k) return;
+          const x = f();
+          if (x.preset) { const [a, b] = boxes(); x.from = a; x.to = b; delete x.preset; }
+          if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) x[k] = e.target.value; else delete x[k];
+          sync();
+          this.applyFilterNow(anchor, c);
+        });
+      });
     }
 
     // Clears selected rows (here and on the dashboard) and any highlighted cells.
@@ -3095,8 +3334,6 @@
       this.sayEl.textContent = '';
       this.sayT = setTimeout(() => { this.sayEl.textContent = msg; }, 60);
     }
-
-    isDateCol(c) { return !!(c.isDate || (this.store && this.store.dates[c.key])); }
 
     // A totals row shows when any column, or any line stacked under one, has a total.
     totalsShown() { return this.cfg.totals.show && this.view.cols.some((c, j) => this.hasTotal(c) || (this.view.stk[j] || []).some(x => this.hasTotal(x))); }
@@ -3242,7 +3479,7 @@
 
     focusFilter(c) {
       const cell = this.cellEl(this.navPre().indexOf('f'), c);
-      const inp = cell && cell.querySelector('input');
+      const inp = cell && cell.querySelector('input,button');
       if (inp) inp.focus();
     }
 
@@ -3583,6 +3820,8 @@
       this.savePresets();
       this.collapse = p.collapse ? this.collapseFrom(p.collapse) : this.defaultCollapse();
       this.persistCollapse();
+      // Layouts saved with table filters bring them back; older ones leave the current filters alone.
+      if (p.filters) { this.filters = cleanFilters(p.filters); this.filterShown = null; }
       // While its parameters are being set, the layout isn't shown as edited.
       if (p.params && Object.keys(p.params).length) this.restoring = true;
       this.refresh();
@@ -3591,7 +3830,7 @@
     }
 
     snapshotEntry(name) {
-      return { name, layout: cleanLayout(JSON.parse(JSON.stringify(this.currentLayout()))), params: this.captureParams(), collapse: this.collapseToJSON(), savedAt: new Date().toISOString() };
+      return { name, layout: cleanLayout(JSON.parse(JSON.stringify(this.currentLayout()))), params: this.captureParams(), collapse: this.collapseToJSON(), filters: cleanFilters(this.filters), savedAt: new Date().toISOString() };
     }
 
     savePresetAs(name) {
@@ -3805,8 +4044,9 @@
       this.pop.innerHTML = '';
       if (!hadFocus) return;
       const back = this.popReturn && this.popReturn.isConnected && this.popReturn !== document.body ? this.popReturn : this.scroller;
-      // A header menu button is redrawn by most menu actions, so the table itself takes focus instead.
-      (back.closest && back.closest('.tp-head') ? this.scroller : back).focus({ preventScroll: true });
+      // A header menu button is redrawn by most menu actions, so the table itself takes focus instead. The filter row
+      // isn't redrawn by its lists and date ranges, so focus goes back to the box or button that opened one.
+      (back.closest && back.closest('.tp-head') && !back.closest('.tp-frow') ? this.scroller : back).focus({ preventScroll: true });
     }
 
     // How the current chart column sorts, for its menu.
@@ -4366,6 +4606,8 @@
         const has = x => x !== '' && x != null;
         if (c.isNum && (has(f.min) || has(f.max))) filt.push(c.label + ': ' + (has(f.min) && has(f.max) ? f.min + ' to ' + f.max : has(f.min) ? 'at least ' + f.min : 'at most ' + f.max));
         if (!c.isNum && f.text) filt.push(c.label + ' ' + how + ' "' + f.text + '"');
+        const dt = this.isDateCol(c) && this.dateFilterText(f);
+        if (dt) filt.push(c.label + ': ' + dt);
         if (f.keep || f.exclude) filt.push(c.label + (f.keep ? ': only ' : ': not ') + (f.keep || f.exclude).map(v => this.valueText(c, v)).join(', '));
       }
       if (this.search) filt.push('Search: "' + this.search + '"');
@@ -4423,6 +4665,54 @@
     const out = { name: String(x.name).trim().slice(0, 60), layout: cleanLayout(x.layout), params: cleanParams(x.params), savedAt: typeof x.savedAt === 'string' ? x.savedAt : new Date().toISOString() };
     const c = cleanCollapse(x.collapse);
     if (c) out.collapse = c;
+    if (x.filters && typeof x.filters === 'object') out.filters = cleanFilters(x.filters);
+    return out;
+  }
+
+  // A date's level, from the name Tableau gives it (TMN(Order Date) is a month), used only when every value fits it:
+  // weeks all start on the same weekday, months on the 1st, quarters and years in step with the first one (so fiscal
+  // years work). Calculations, exact dates and anything that doesn't fit return null, and dates then match exactly.
+  const DATE_LEVELS = { TWK: 'week', WK: 'week', WEEK: 'week', TMN: 'month', MN: 'month', MONTH: 'month', MY: 'month', TQR: 'quarter', QR: 'quarter', QUARTER: 'quarter', TYR: 'year', YR: 'year', YEAR: 'year' };
+  // An author can also set the level (for a calculation such as DATETRUNC('week', [Order Date])) or turn it off; a
+  // set level is still used only when every value fits it.
+  const LEVEL_NAMES = ['exact', 'week', 'month', 'quarter', 'year'];
+  function datePeriod(name, values, set) {
+    const m = /^([A-Z]+)\(/i.exec(String(name || ''));
+    const unit = set === 'exact' ? null : LEVEL_NAMES.includes(set) ? set : m && DATE_LEVELS[m[1].toUpperCase()];
+    if (!unit || !values) return null;
+    let first = null;
+    for (const t of values) {
+      if (t == null) continue;
+      const d = new Date(t);
+      if (t % DAY !== 0) return null;
+      if (first == null) first = d;
+      if (unit === 'week') { if (d.getUTCDay() !== first.getUTCDay()) return null; continue; }
+      if (d.getUTCDate() !== 1) return null;
+      if (unit === 'quarter' && (d.getUTCMonth() - first.getUTCMonth()) % 3 !== 0) return null;
+      if (unit === 'year' && d.getUTCMonth() !== first.getUTCMonth()) return null;
+    }
+    if (first == null) return null;
+    const months = { month: 1, quarter: 3, year: 12 }[unit];
+    return { unit, end: unit === 'week' ? t => t + 7 * DAY : t => { const d = new Date(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months, 1); } };
+  }
+
+  // Table filters saved with a layout: text, min and max, value lists and date ranges, nothing else.
+  function cleanFilters(o) {
+    const out = {};
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return out;
+    const str = v => typeof v === 'string' ? v.slice(0, 200) : typeof v === 'number' && isFinite(v) ? String(v) : null;
+    const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+    const vals = v => Array.isArray(v) ? v.filter(x => typeof x === 'string' || (typeof x === 'number' && isFinite(x))).slice(0, 5000) : null;
+    for (const k of Object.keys(o).slice(0, 500)) {
+      const f = o[k];
+      if (k === '__proto__' || !f || typeof f !== 'object' || Array.isArray(f)) continue;
+      const g = {};
+      for (const n of ['text', 'min', 'max']) { const v = str(f[n]); if (v) g[n] = v; }
+      for (const n of ['from', 'to']) { const v = day(f[n]); if (v) g[n] = v; }
+      if (Object.prototype.hasOwnProperty.call(DATE_PRESETS, f.preset)) g.preset = f.preset;
+      for (const n of ['keep', 'exclude']) { const v = vals(f[n]); if (v) g[n] = v; }
+      if (Object.keys(g).length) out[k] = g;
+    }
     return out;
   }
 
@@ -4534,6 +4824,8 @@
 
   window.TPDefaults = defaults;
   window.TPMergeConfig = mergeConfig;
+  window.TPCleanFilters = cleanFilters;
+  window.TPDatePeriod = datePeriod;
   window.TPRowPx = { rowPx, linesFit };
   if (document.getElementById('tp-root')) {
     const app = new TableApp(document.getElementById('tp-root'));

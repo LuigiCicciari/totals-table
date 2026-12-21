@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Totals Table: Format</title>
-  <link rel="stylesheet" href="css/format.css?v=202612191400">
+  <link rel="stylesheet" href="css/format.css?v=202612212100">
 </head>
 <body>
   <header>
@@ -26,6 +26,9 @@
         <legend>Table</legend>
         <label class="check"><input type="checkbox" id="showFilters"> Show a filter row under the headers</label>
         <label class="field">Text filters match <select id="filterMode"><option value="contains">Contains</option><option value="startswith">Starts with</option><option value="exact">Exactly</option></select></label>
+        <label class="check"><input type="checkbox" id="filterLists"> Text columns get a list of values to tick (date columns always get a date range)</label>
+        <div class="dlv" id="dateLevelBox" role="group" aria-labelledby="dateLevelLbl" hidden><span id="dateLevelLbl">Date levels for date ranges</span> <span class="muted small">A week, month, quarter or year shows when any of its days is in the range, with the whole period's numbers. Set the level for a date that comes from a calculation, such as a week start date. For a column a parameter switches between dates, the level applies whenever its dates fit it; otherwise they match exactly.</span>
+          <div id="dateLevels"></div></div>
         <label class="check"><input type="checkbox" id="showSearch"> Show a search box</label>
         <label class="check"><input type="checkbox" id="showTooltips"> Show Tableau tooltips on hover</label>
         <label class="check"><input type="checkbox" id="allowViewerLayout"> Let viewers change the layout: move, hide, resize, rename and freeze columns, add subtotals, Top N and calculation columns, hide formatting and save layouts (saved in their own browser)</label>
@@ -256,10 +259,10 @@
   </footer>
 
   <script src="lib/tableau.extensions.1.latest.min.js"></script>
-  <script src="src/boot.js?v=202612191400"></script>
-  <script src="src/rules.js?v=202612191400"></script>
-  <script src="src/exporter.js?v=202612191400"></script>
-  <script src="src/table.js?v=202612191400"></script>
-  <script src="src/format.js?v=202612191400"></script>
+  <script src="src/boot.js?v=202612212100"></script>
+  <script src="src/rules.js?v=202612212100"></script>
+  <script src="src/exporter.js?v=202612212100"></script>
+  <script src="src/table.js?v=202612212100"></script>
+  <script src="src/format.js?v=202612212100"></script>
 </body>
 </html>
