@@ -35,7 +35,7 @@
   // How many stacked lines fit in a row of this height.
   const linesFit = (h, size) => Math.max(1, Math.floor((h - 6) / (size === 'large' ? 17 : size === 'small' ? 14 : 15)));
   // Semantic version (MAJOR.MINOR.PATCH); see CHANGELOG.md. The ?v= tags in the HTML are only for browser caches.
-  const VERSION = '1.11.1';
+  const VERSION = '1.11.2';
   const calcKey = d => d.kind === 'rank' ? '__rank:' + (d.dir || 'desc') + ':' + d.src : d.kind === 'run' || d.kind === 'pgrp' ? '__' + d.kind + ':' + d.src : '__' + d.kind + ':' + d.src + '|' + d.other;
 
   function defaults() {
@@ -1013,11 +1013,12 @@
       const f = v => v == null ? 'no value' : R.formatNumber(v, mcol.spec);
       h += `<div class="tp-ctip-c">${this.trendSvg(a, isRow, true)}</div>`;
       const from = P > MIX_LIST + 1 ? P - MIX_LIST : 0;
-      h += '<table>' + s.slice(from).map((v, n) => `<tr${from + n === t.last ? ' class="hl"' : ''}><td>${esc(mx.values[from + n])}</td><td class="n">${esc(f(v))}</td></tr>`).join('') + '</table>';
+      h += '<table>' + s.slice(from).map((v, n) => `<tr${from + n === t.last ? ' class="hl"' : ''}><td>${esc(mx.values[from + n])}</td><td class="n">${esc(f(v))}</td><td class="tag">${from + n === t.last ? 'Latest' : ''}</td></tr>`).join('') + '</table>';
       if (from) h += `<div class="tp-ctip-n">and ${from} earlier ${from === 1 ? 'period' : 'periods'}</div>`;
       if (t.last > t.first) {
+        h += '<div class="tp-ctip-sum">';
         if (t.change != null) h += `<div class="tp-ctip-n">${esc(mx.values[t.first] + ' to ' + mx.values[t.last])}: ${esc(this.trendChangeText(t.change).slice(2))}</div>`;
-        h += `<div class="tp-ctip-n">High: ${esc(f(s[t.hi]) + ' (' + mx.values[t.hi] + ')')}</div><div class="tp-ctip-n tp-ctip-n2">Low: ${esc(f(s[t.lo]) + ' (' + mx.values[t.lo] + ')')}</div>`;
+        h += `<div class="tp-ctip-n">High: ${esc(f(s[t.hi]) + ' (' + mx.values[t.hi] + ')')}</div><div class="tp-ctip-n tp-ctip-n2">Low: ${esc(f(s[t.lo]) + ' (' + mx.values[t.lo] + ')')}</div></div>`;
       }
       return h;
     }
