@@ -38,7 +38,7 @@
   // How many stacked lines fit in a row of this height.
   const linesFit = (h, size) => Math.max(1, Math.floor((h - 6) / (size === 'large' ? 17 : size === 'small' ? 14 : 15)));
   // Semantic version (MAJOR.MINOR.PATCH); see CHANGELOG.md. The ?v= tags in the HTML are only for browser caches.
-  const VERSION = '1.12.0';
+  const VERSION = '1.12.1';
   const calcKey = d => d.kind === 'rank' ? '__rank:' + (d.dir || 'desc') + ':' + d.src : d.kind === 'run' || d.kind === 'pgrp' ? '__' + d.kind + ':' + d.src : '__' + d.kind + ':' + d.src + '|' + d.other;
 
   function defaults() {
@@ -958,6 +958,8 @@
     // Hovering a chart cell (or focusing it with the keyboard) shows its breakdown; the chart column's header shows the
     // colors. Tableau's own tooltip can't, since a rolled-up row is several marks.
     mixTipAt(e) {
+      const dt = e.target.closest && e.target.closest('[data-dtr]');
+      if (dt) return this.detailTip(dt);
       if (!this.store || !this.store.mix) return this.mixTipHide();
       const tl = e.target.closest && e.target.closest('.tp-ln[data-mk]');
       if (tl && this.store.mixes[tl.dataset.mk]) return this.onMix({ mixKey: tl.dataset.mk }, () => this.mixTipShow(tl.closest('.tp-c'), { x: e.clientX, y: e.clientY }));
@@ -3279,7 +3281,7 @@
           });
         } else h += `<div class="tp-dcard">${this.onMix({ mixKey: mx.key }, () => this.mixTipHtml(mx.parts[i], false))}</div>`;
       }
-      if (tl) h += `<div class="tp-dcard"><h3 class="tp-dh">Trends by ${esc(per)}</h3><table class="tp-dtrs"><thead><tr><td></td><td></td><th scope="col" class="n">Latest</th><th scope="col" class="n">Change</th></tr></thead><tbody>${tl}</tbody></table></div>`;
+      if (tl) h += `<div class="tp-dcard"><h3 class="tp-dh">Trends by ${esc(per)}</h3><table class="tp-dtrs">${tl.includes('data-dtr=') ? '<thead><tr><td></td><td></td><th scope="col" class="n">Latest</th><th scope="col" class="n">Change</th></tr></thead>' : ''}<tbody>${tl}</tbody></table></div>`;
       if (!f && !by && !seen.size) h += `<p class="tp-dn">${this.authoring ? 'Nothing to show yet. Pick fields under Format → Columns & totals → Row details.' : 'No more details for this row.'}</p>`;
       return h;
     }

@@ -2,6 +2,12 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.12.1 (2026-12-23)
+
+**Fixed**
+- Hovering a trend in the row details panel showed nothing; it now lists the trend's periods, as Tab already did.
+- The panel's Latest and Change headings no longer show when none of its trends have any activity.
+
 ## 1.12.0 (2026-12-23)
 
 **Added**
