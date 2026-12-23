@@ -37,7 +37,8 @@ button, input, select { font: inherit; color: inherit; }
 .tp-chip { border: 1px solid var(--tp-line-strong); background: #fff8e6; color: var(--tp-warn); border-radius: 10px; padding: 0 8px; height: 20px; cursor: pointer; font-size: 11px; }
 
 /* overflow-anchor: none stops the browser "correcting" scroll position while rows are swapped, which made the wheel run away. */
-.tp-scroll { position: relative; flex: 1 1 auto; overflow: auto; overflow-anchor: none; }
+.tp-main { flex: 1 1 auto; display: flex; min-height: 0; position: relative; }
+.tp-scroll { position: relative; flex: 1 1 auto; min-width: 0; overflow: auto; overflow-anchor: none; }
 .tp-grid { position: relative; min-width: 100%; }
 .tp-grow, .tp-hrow, .tp-frow, .tp-trow, .tp-row { display: grid; grid-template-columns: var(--cols); }
 .tp-top { position: sticky; top: 0; z-index: 3; background: #fff; }
@@ -95,7 +96,7 @@ button, input, select { font: inherit; color: inherit; }
 .tp-f { padding: 2px 3px; background: var(--tp-head-bg); display: flex; gap: 2px; }
 .tp-f input { min-width: 0; width: 100%; height: 20px; padding: 1px 4px; border: 1px solid var(--tp-line-strong); border-radius: 3px; background: #fff; font-size: 11px; }
 /* Value list and date range buttons in the filter row; a filled one marks an active filter (with its label for screen readers). */
-.tp-fl, .tp-fd { flex-shrink: 0; height: 20px; padding: 0 5px; border: 1px solid var(--tp-line-strong); border-radius: 3px; background: #fff; color: inherit; font: inherit; font-size: 11px; cursor: pointer; }
+.tp-fl, .tp-fd { flex-shrink: 0; height: 20px; line-height: 18px; padding: 0 5px; border: 1px solid var(--tp-line-strong); border-radius: 3px; background: #fff; color: inherit; font: inherit; font-size: 11px; cursor: pointer; }
 .tp-fd { flex: 1; min-width: 0; display: flex; justify-content: space-between; gap: 4px; align-items: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
 .tp-fl.on, .tp-fd.on { border-color: var(--tp-accent); box-shadow: inset 0 0 0 1px var(--tp-accent); font-weight: 600; }
 .tp-vlist, .tp-dfil { width: 280px; max-height: 70vh; display: flex; flex-direction: column; gap: 6px; background: #fff; border: 1px solid var(--tp-line-strong); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.15); padding: 8px; font-size: 12px; }
@@ -162,7 +163,7 @@ button, input, select { font: inherit; color: inherit; }
 .tp-c.rep.kb .tp-repv { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
 .tp-c.rpn { border-bottom-color: transparent; }
 .tp-c.cf { background-repeat: no-repeat; }
-@media (forced-colors: active) { .tp-sym, .tp-dup { forced-color-adjust: none; color: CanvasText; } }
+@media (forced-colors: active) { .tp-sym, .tp-dup { forced-color-adjust: none; color: CanvasText; } .tp-row.sel .tp-c { outline: 2px solid Highlight; outline-offset: -2px; } span.tp-chip { forced-color-adjust: none; } }
 /* Table style (Format -> Style) and per-column overrides. */
 .tp-c.al-l { text-align: left; }
 .tp-c.al-c { text-align: center; }
@@ -231,14 +232,63 @@ button, input, select { font: inherit; color: inherit; }
 .tp-c.stk .tp-ln.tl { overflow: visible; }
 .tp-ln.tl .tp-mixc.trend { display: block; width: 100%; height: 14px; margin-top: 1px; overflow: visible; }
 .tp-ctip-c .tp-mixc.trend { width: 220px; height: 56px; overflow: visible; }
-.tp-ctip td.tag { padding-left: 10px; color: #59636e; font-size: .9em; }
+.tp-ctip td.tag, .tp-dcard td.tag { padding-left: 10px; color: #59636e; font-size: .9em; }
 .tp-ctip-sum { margin-top: 8px; padding-top: 6px; border-top: 1px solid #eaeef2; }
 .tp-ctip-sum > .tp-ctip-n:first-child { margin-top: 0; }
-.tp-ctip table { border-collapse: collapse; }
-.tp-ctip td { padding: 3px 0; white-space: nowrap; }
-.tp-ctip td.n { text-align: right; padding-left: 12px; font-variant-numeric: tabular-nums; }
+.tp-ctip table, .tp-dcard table { border-collapse: collapse; }
+.tp-ctip td, .tp-dcard td { padding: 3px 0; white-space: nowrap; }
+.tp-ctip td.n, .tp-dcard td.n { text-align: right; padding-left: 12px; font-variant-numeric: tabular-nums; }
 .tp-ctip-n { color: #59636e; margin-top: 4px; }
 .tp-ctip-n.tp-ctip-n2 { margin-top: 0; }
 /* The color swatch in a chart's hover, not the toolbar's filter chips. */
 span.tp-chip { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 .tp-dpre button:disabled { cursor: default; color: var(--tp-muted, #57606a); border-style: dashed; }
+
+/* The change over a trend: an arrow and a percentage; color is only an extra cue. */
+.tp-chg { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tp-chg.good { color: #005A3F; } .tp-chg.bad { color: #8A1F21; }
+.tp-row.sel .tp-chg, .tp-c.rg .tp-chg { color: inherit; }
+.tp-c.stk .tp-ln.tc, .tp-c.stk .tp-ln.tl.bs { opacity: 1; }
+.tp-c.stk .tp-ln.tl.bs { display: flex; align-items: center; gap: 6px; }
+.tp-ln.tl.bs .tp-chg { flex: 0 0 auto; }
+.tp-ln.tl.bs .tp-mixc.trend { flex: 1 1 0; min-width: 0; }
+
+/* Row details: a button on each row, and a panel beside the table. */
+.tp-c.dt { padding-right: 24px; }
+.tp-c.dt:not(.fz) { position: relative; }
+.tp-dbtn { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; padding: 0; line-height: 14px; font-size: 15px; border: 1px solid transparent; border-radius: 4px; background: none; color: var(--tp-muted); cursor: pointer; }
+.tp-row:hover .tp-dbtn, .tp-dbtn.on { border-color: var(--tp-line-strong); background: #fff; color: var(--tp-text); }
+.tp-dbtn.on { border-color: var(--tp-accent); color: var(--tp-accent); }
+.tp-detail { flex: 0 0 var(--tp-dw, 340px); width: var(--tp-dw, 340px); box-sizing: border-box; overflow: auto; border-left: 1px solid var(--tp-line-strong); background: #fff; color: #1f2328; padding: 0 14px 16px; user-select: text; font-size: 12px; line-height: 1.4; }
+.tp-dhead { position: sticky; top: 0; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 10px 0 8px; background: #fff; border-bottom: 1px solid var(--tp-line); }
+.tp-dt { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.tp-dsub, .tp-dn { color: #59636e; }
+.tp-dn { margin: 6px 0 0; }
+.tp-dl2 { display: grid; grid-template-columns: minmax(80px, auto) 1fr; gap: 6px 14px; margin: 12px 0 0; }
+.tp-dl2 dt { color: #59636e; }
+.tp-dl2 dd { margin: 0; overflow-wrap: anywhere; }
+.tp-dh { font-size: 12px; font-weight: 600; margin: 18px 0 4px; }
+.tp-dhh { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.tp-dmore { border: 0; background: none; padding: 0; font: inherit; color: var(--tp-accent); cursor: pointer; white-space: nowrap; }
+.tp-dtw { overflow: auto; max-height: var(--tp-dh, 60vh); }
+.tp-dtw.more { box-shadow: inset -10px 0 8px -8px rgba(0,0,0,.22); }
+.tp-dtab { border-collapse: separate; border-spacing: 0; min-width: 100%; }
+.tp-dtab thead th { position: sticky; top: 0; z-index: 1; background: #fff; }
+.tp-dtab tfoot th, .tp-dtab tfoot td { position: sticky; bottom: 0; z-index: 1; background: #fff; }
+.tp-dtab th, .tp-dtab td { padding: 4px 0 4px 14px; white-space: nowrap; border-bottom: 1px solid #eaeef2; }
+.tp-dtab th { text-align: left; font-weight: 400; }
+.tp-dtab th:first-child { position: sticky; left: 0; padding-left: 0; padding-right: 8px; background: #fff; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.tp-dtab thead th:first-child, .tp-dtab tfoot th:first-child { z-index: 2; }
+.tp-dtab .n { text-align: right; font-variant-numeric: tabular-nums; }
+.tp-dtab thead th { color: #59636e; }
+.tp-dtab tfoot th, .tp-dtab tfoot td { font-weight: 600; border-bottom: 0; border-top: 1px solid var(--tp-line-strong); }
+.tp-dcard { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--tp-line); }
+.tp-dcard .tp-dh { margin-top: 0; }
+.tp-dcard table.tp-dtrs { width: 100%; }
+.tp-dtrs th { font-weight: 400; text-align: left; padding: 5px 12px 5px 0; }
+.tp-dtrs thead th, .tp-dtrs td.none { color: #59636e; }
+.tp-dtrs th.n { text-align: right; padding: 0 0 0 12px; }
+.tp-dtrs td.ch { width: 45%; padding: 5px 4px; }
+.tp-dtrs .tp-mixc.trend { display: block; width: 100%; height: 18px; overflow: visible; }
+.tp-dtrs tr[data-dtr]:hover { background: #f6f8fa; }
+@media (max-width: 700px) { .tp-detail { position: absolute; z-index: 5; top: 0; right: 0; bottom: 0; width: min(340px, 100%); box-shadow: -4px 0 14px rgba(0,0,0,.14); } }

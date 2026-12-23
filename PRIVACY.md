@@ -12,7 +12,7 @@ Totals Table runs entirely in the viewer's web browser, inside Tableau.
 ## What is stored, and where
 
 - **Table settings** an author chooses in Format are saved in the Tableau workbook, like any other extension settings.
-- **Viewer layouts** (column order, widths, saved layouts and similar) are saved in the viewer's own browser storage for this site. They stay on that computer until the viewer clears site data for it. Export layouts writes them to a file only when the viewer asks.
+- **Viewer layouts** (column order, widths, which groups are collapsed, saved layouts and similar) are saved in the viewer's own browser storage for this site. They can include field names and a few values from the table, such as the names of collapsed groups and the filter values in a saved layout. They stay on that computer until the viewer clears site data for it. Export layouts writes them to a file only when the viewer asks.
 
 ## Hosting
 

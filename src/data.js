@@ -9,9 +9,10 @@
     constructor(columns) {
       this.columns = columns;
       this.n = 0;
-      this.raw = {};
-      this.fmt = {};
-      this.dates = {};
+      // No prototype, so a field named like a built-in property (constructor) is just a field.
+      this.raw = Object.create(null);
+      this.fmt = Object.create(null);
+      this.dates = Object.create(null);
       this.tuple = [];
       for (const c of columns) { this.raw[c.key] = []; this.fmt[c.key] = []; }
       this.complete = false;
@@ -102,9 +103,21 @@
     }
   }
 
+  // Two columns that arrive with the same name get separate keys, so their values never mix.
+  function uniqueKeys(list) {
+    const seen = new Set();
+    return list.map(c => {
+      let k = c.fieldName, n = 2;
+      while (seen.has(k)) k = c.fieldName + ' (' + n++ + ')';
+      seen.add(k);
+      return k;
+    });
+  }
+
   function makeColumns(pageCols) {
+    const keys = uniqueKeys(pageCols);
     return pageCols.map((c, i) => ({
-      key: c.fieldName,
+      key: keys[i],
       fieldId: c.fieldId,
       name: R.normName(c.fieldName),
       dataType: c.dataType,
@@ -170,8 +183,9 @@
         if (!store) {
           const cols = orderColumns(makeColumns(page.columns), shelf);
           store = new Store(cols);
-          store.colIndex = {};
-          page.columns.forEach((c, i) => { store.colIndex[c.fieldName] = c.index != null ? c.index : i; });
+          store.colIndex = Object.create(null);
+          const keys = uniqueKeys(page.columns);
+          page.columns.forEach((c, i) => { store.colIndex[keys[i]] = c.index != null ? c.index : i; });
           store.total = reader.totalRowCount;
         }
         store.addPage(page, store.colIndex);

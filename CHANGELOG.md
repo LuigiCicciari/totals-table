@@ -2,6 +2,27 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.12.0 (2026-12-23)
+
+**Added**
+- Row details (Format → Columns & totals → Row details, off by default): a › button on each row opens a panel beside the table with extra fields, the row's numbers broken down by one field, a larger pie, and its trends on a line each. The panel widens into space the table leaves empty. Also in the right-click menu, or Enter on a row. Fields picked for the panel leave the table.
+- Change over a trend: an arrow and a percentage, such as ▲ 12%, beside each trend line or as a line of its own. Compare the first period or the one before with the latest, and choose for each number whether up or down is good.
+- A Clear all filters chip when two or more filters are on, counting the filter row and search.
+
+**Changed**
+- Format opens on the tab you used last in this browser.
+- A number that can't be combined from several rows, such as an average, is blank on those rows instead of Null.
+- Format says which numbers go blank when rows combine, and offers a ratio's trend as soon as its Total is set to Ratio.
+
+**Fixed**
+- With a trend, an average, count or median total could use only the rows that still had a value. It is now blank, like the rows it can't combine.
+- Saving Format while a field was off the sheet cleared its Split rows, Trends and Rows the numbers count settings. They now stay, marked "(not on the sheet)".
+- A trend that starts at almost nothing, such as amounts that cancel out, showed a huge percentage in its hover. It now shows none.
+- The value list button's arrow fell outside its box in Tall rows.
+- In high contrast mode, selected rows and chart color keys were invisible.
+- Two columns that arrive with the same name no longer mix their values.
+- Import rules file can be reached with the keyboard.
+
 ## 1.11.2 (2026-12-21)
 
 **Changed**
@@ -76,7 +97,7 @@ All notable changes to Totals Table. Versions follow [Semantic Versioning](https
 **Improved**
 - A sort or Top N on a field keeps working when the field moves under another column as a line, including in layouts viewers saved before. The column's header shows a small arrow with the line's name, such as "▼ Profit", and its tooltip and screen readers say the same. A column's menu can also sort by each line under it. A % of total or other table calculation column of that field stays too.
 - Format says what a field gives up by becoming a line: subtotals grouped by it stop, and its conditional formatting doesn't show on a line.
-- Line lists in Format: a ratio part that isn't on the sheet is listed as "Visit, add to the Detail shelf first". A saved line whose field has left the sheet shows as "(not on the sheet)" so it can be cleared, and comes back if the field returns. A column whose only lines are missing is no longer marked as having lines of its own.
+- Line lists in Format: a ratio part that isn't on the sheet is listed as "Sales, add to the Detail shelf first". A saved line whose field has left the sheet shows as "(not on the sheet)" so it can be cleared, and comes back if the field returns. A column whose only lines are missing is no longer marked as having lines of its own.
 - % of total and % of group, as a line or a column, get a Decimals setting in Format → Style → Column overrides.
 - Show repeated values once: when the column is also the one subtotals group by, the row right under its subtotal row is blank too, on screen and in Excel, since the subtotal row names it. Groups of one row with no subtotal row keep the name.
 

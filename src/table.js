@@ -22,6 +22,9 @@
   const TREND_PFX = '__trend:';
   // A trend drawn as a line under a number column, keyed by that column.
   const TREND_LINE = '__tline:';
+  const CHG_LINE = '__tchg:';
+  const DETAIL_ROWS = 50;
+  const DETAIL_W = 340;
   const SCOPE_ON = new Set(['true', 'yes', '1', 'current', 'selected', 'this period']);
   const FLAG_WORDS = new Set(Array.from(SCOPE_ON).concat(['false', 'no', '0', 'null', '', 'prior', 'previous', 'prior period', 'previous period', 'comparison']));
   const MIX_BLANK = '(blank)';
@@ -35,7 +38,7 @@
   // How many stacked lines fit in a row of this height.
   const linesFit = (h, size) => Math.max(1, Math.floor((h - 6) / (size === 'large' ? 17 : size === 'small' ? 14 : 15)));
   // Semantic version (MAJOR.MINOR.PATCH); see CHANGELOG.md. The ?v= tags in the HTML are only for browser caches.
-  const VERSION = '1.11.2';
+  const VERSION = '1.12.0';
   const calcKey = d => d.kind === 'rank' ? '__rank:' + (d.dir || 'desc') + ':' + d.src : d.kind === 'run' || d.kind === 'pgrp' ? '__' + d.kind + ':' + d.src : '__' + d.kind + ':' + d.src + '|' + d.other;
 
   function defaults() {
@@ -85,7 +88,9 @@
       // split rows, with a chart column showing each row's mix of the split values.
       split: { field: '', measure: '', chart: 'pie', sortBy: '', scale: '' },
       // A trend column: a number by a date field, from all rows or those where a window field is True.
-      trend: { field: '', columns: [], window: '', chart: 'line', sortBy: '', scale: '', empty: '' },
+      trend: { field: '', columns: [], window: '', chart: 'line', sortBy: '', scale: '', empty: '', change: '', beside: false, tone: {} },
+      // Row details: a panel beside the table with a row's extra fields, a breakdown by one field, and its larger charts.
+      details: { on: false, fields: [], by: '' },
       // Number columns count only rows where this field is True (or Current); other rows can still feed the trend.
       scope: '',
       // Chart colors: a palette in order, plus colors pinned to values.
@@ -128,6 +133,12 @@
     if (out.trend.scale !== 'shared') out.trend.scale = '';
     if (out.trend.sortBy !== 'change') out.trend.sortBy = '';
     if (out.trend.empty !== 'zero') out.trend.empty = '';
+    if (out.trend.change !== 'step') out.trend.change = '';
+    const tone = st0.tone && typeof st0.tone === 'object' ? st0.tone : {};
+    out.trend.tone = Object.create(null);
+    for (const k of Object.keys(tone).slice(0, 200)) if (tone[k] === 'up' || tone[k] === 'down') out.trend.tone[k] = tone[k];
+    out.details = pick(defaults().details, saved.details);
+    out.details.fields = Array.isArray(out.details.fields) ? out.details.fields.slice(0, 200).filter((x, n, a) => typeof x === 'string' && x && a.indexOf(x) === n).slice(0, 40) : [];
     if (typeof out.scope !== 'string') out.scope = '';
     const cc = saved.chartColors && typeof saved.chartColors === 'object' ? saved.chartColors : {};
     const hex = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
@@ -282,6 +293,8 @@
     // ---------- style ----------
 
     applyStyle() {
+      const kh = this.el.querySelector('#tp-kbhelp'), more = ' Enter on a row opens its details.';
+      if (kh) kh.textContent = kh.textContent.replace(more, '') + (this.cfg.details.on ? more : '');
       const s = this.cfg.style;
       const set = (el, k, v) => el.style.setProperty(k, v);
       this.rowH = rowPx(s);
@@ -557,6 +570,14 @@
           used.add(m.field); return m.field;
         }) });
       }
+      // Text fields in the row details keep their place too, after the column they followed.
+      const dk = this.cfg.details.on && patch && Array.isArray(patch.order) && this.store && this.store.src ? this.store.src.columns.filter(c => !c.isNum && (this.cfg.details.by === c.key || this.inDetails(c.key)) && !patch.order.includes(c.key)).map(c => c.key) : [];
+      if (dk.length) {
+        const was = (this.layout.order || []).concat(this.store.src.columns.map(c => c.key)).filter((k, n, a) => a.indexOf(k) === n);
+        const order = patch.order.slice();
+        for (const k of dk) { const before = was.slice(0, was.indexOf(k)).reverse().find(x => order.includes(x)); order.splice(before ? order.indexOf(before) + 1 : 0, 0, k); }
+        patch = Object.assign({}, patch, { order });
+      }
       if (this.authoring) {
         this.cfg.layout = Object.assign({}, this.cfg.layout, patch);
         this.saveConfig();
@@ -624,12 +645,14 @@
       // A row filter whose field has left the sheet counts no rows, so the table never shows rows it was told to leave out.
       this.scopeLost = !!this.cfg.scope && !scol;
       const winLost = !!tc && !!tr.window && !wcol;
-      if (!fc && !tc && !scol && !this.scopeLost) { this.rolled = null; return src; }
-      const sig = JSON.stringify([sp, tr, this.cfg.scope, this.cfg.columnTypes, this.cfg.viewerWeights, this.cfg.hideWhen, this.cfg.autoHideNone, this.cfg.headerLinks, this.cfg.totalOverrides, this.cfg.rules && this.cfg.rules.doc, this.layout && this.layout.weights, (this.params || []).map(p => p.value), real.map(c => c.key)]);
+      // Text fields shown in the row details leave the table, so rows that differ only by them combine.
+      const dcols = this.cfg.details.on ? this.cfg.details.fields.concat(this.cfg.details.by).map(textCol).filter(Boolean) : [];
+      if (!fc && !tc && !scol && !this.scopeLost && !dcols.length) { this.rolled = null; return src; }
+      const sig = JSON.stringify([sp, tr, this.cfg.details, this.cfg.scope, this.cfg.columnTypes, this.cfg.viewerWeights, this.cfg.hideWhen, this.cfg.autoHideNone, this.cfg.headerLinks, this.cfg.totalOverrides, this.cfg.rules && this.cfg.rules.doc, this.layout && this.layout.weights, (this.params || []).map(p => p.value), real.map(c => c.key)]);
       const was = this.rolled;
       if (was && was.src === src && was.n === src.n && was.sig === sig) return was.store;
       // The split field, the trend's date and the row filters become charts or row rules, not text columns.
-      const drop = new Set([fc, tc, scol, wcol].filter(Boolean));
+      const drop = new Set([fc, tc, scol, wcol].filter(Boolean).concat(dcols));
       const keyCols = real.filter(c => !c.isNum && !drop.has(c));
       const numCols = real.filter(c => c.isNum);
       const specs = this.rollSpecs(src, numCols);
@@ -687,7 +710,7 @@
         const fits = numCols.filter((c, j) => specs[j].type === 'sum' || specs[j].type === 'ratio');
         const want = [];
         for (const m of tr.columns) { const k = !m ? (sums[0] || fits[0] || {}).key || null : fits.some(c => c.key === m) ? m : null; if (!want.some(w => w.m === k)) want.push({ m: k, col: true }); }
-        for (const [host, t] of Object.entries(this.cfg.columnTypes)) if (t.lines.some(l => l.field === TREND_LINE + host) && fits.some(c => c.key === host)) want.push({ m: host, col: false });
+        for (const [host, t] of Object.entries(this.cfg.columnTypes)) if (t.lines.some(l => l.field === TREND_LINE + host || l.field === CHG_LINE + host) && fits.some(c => c.key === host)) want.push({ m: host, col: false });
         for (const w of want) {
           const measure = w.m;
           const mt = measure ? specs[numCols.findIndex(c => c.key === measure)] : null;
@@ -767,6 +790,9 @@
       // The current chart: most code draws "the" chart, and a column switches to its own with onMix.
       out.mix = (mixes.find(x => !x.line) || mixes[0] || {}).mx || null;
       out.src = src;
+      // Each row's sheet rows and how each number combines, for the row details.
+      out.srcRows = list;
+      out.rollSpec = new Map(numCols.map((c, j) => [c.key, specs[j]]));
       this.rolled = { src, n: src.n, sig, store: out };
       return out;
     }
@@ -847,8 +873,8 @@
       s.forEach((v, k) => { if (v == null) return; if (first < 0) first = k; last = k; if (hi < 0 || v > s[hi]) hi = k; if (lo < 0 || v < s[lo]) lo = k; });
       let prev = -1;
       for (let k = last - 1; k >= 0; k--) if (s[k] != null) { prev = k; break; }
-      const change = first >= 0 && last > first && s[first] ? (s[last] - s[first]) / Math.abs(s[first]) : null;
-      const step = prev >= 0 && s[prev] ? (s[last] - s[prev]) / Math.abs(s[prev]) : null;
+      const change = first >= 0 && last > first && Math.abs(s[first]) > 1e-9 ? (s[last] - s[first]) / Math.abs(s[first]) : null;
+      const step = prev >= 0 && Math.abs(s[prev]) > 1e-9 ? (s[last] - s[prev]) / Math.abs(s[prev]) : null;
       return { first, last, hi, lo, prev, change, step };
     }
 
@@ -933,7 +959,7 @@
     // colors. Tableau's own tooltip can't, since a rolled-up row is several marks.
     mixTipAt(e) {
       if (!this.store || !this.store.mix) return this.mixTipHide();
-      const tl = e.target.closest && e.target.closest('.tp-ln.tl[data-mk]');
+      const tl = e.target.closest && e.target.closest('.tp-ln[data-mk]');
       if (tl && this.store.mixes[tl.dataset.mk]) return this.onMix({ mixKey: tl.dataset.mk }, () => this.mixTipShow(tl.closest('.tp-c'), { x: e.clientX, y: e.clientY }));
       const cell = e.target.closest && e.target.closest('.tp-c.mix, .tp-h');
       if (!cell) return this.mixTipHide();
@@ -953,11 +979,19 @@
       }
       if (!a) return this.mixTipHide();
       const mx = this.store.mix;
-      if (mx.trend) return this.tipPlace(cell, at, this.trendTipHtml(a, head, isRow));
+      this.tipPlace(cell, at, mx.trend ? this.trendTipHtml(a, head, isRow) : this.mixTipHtml(a, head));
+    }
+
+    // The split or trend field as the table labels it.
+    mixField(mx) { const c = (this.store.src || this.store).columns.find(x => x.key === mx.field); return c ? this.labelFor(c) : mx.name; }
+
+    // A larger pie or bar with each value's share and amount.
+    mixTipHtml(a, head) {
+      const mx = this.store.mix;
       const m = this.mixItems(a);
       const colors = this.mixColors();
-      const mname = (this.colDef(mx.measure) || {}).name || '';
-      let h = `<div class="tp-ctip-h">${esc(head ? mx.name + ' colors' : mx.name)}<span> · ${esc(mname)}</span></div>`;
+      const mcol = this.colDef(mx.measure), mname = mcol ? this.labelFor(mcol) : '', fname = this.mixField(mx);
+      let h = `<div class="tp-ctip-h">${esc(head ? fname + ' colors' : fname)}<span> · ${esc(mname)}</span></div>`;
       if (!mx.measure) h += `<div class="tp-ctip-n">${esc(MIX_NONE)}</div>`;
       else if (!m.items.length) h += '<div class="tp-ctip-n">Nothing to show</div>';
       else {
@@ -972,10 +1006,10 @@
         if (new Set(colors).size < mx.values.length) h += '<div class="tp-ctip-n">' + mx.values.length + ' values share ' + new Set(colors).size + ' colors, so some colors repeat</div>';
         if (m.neg) h += '<div class="tp-ctip-n">Negative values left out</div>';
       }
-      this.tipPlace(cell, at, h);
+      return h;
     }
 
-    tipPlace(cell, at, h) {
+    tipPlace(cell, at, h, left) {
       let tip = this.mixTip;
       if (!tip) { tip = this.mixTip = document.createElement('div'); tip.className = 'tp-ctip'; tip.setAttribute('role', 'tooltip'); tip.setAttribute('aria-hidden', 'true'); this.el.appendChild(tip); }
       tip.innerHTML = h;
@@ -983,7 +1017,7 @@
       const r = cell.getBoundingClientRect();
       const x = at ? at.x + 14 : r.right + 6, y = at ? at.y + 16 : r.top;
       const w = tip.offsetWidth, ht = tip.offsetHeight;
-      tip.style.left = Math.max(4, Math.min(x, window.innerWidth - w - 4)) + 'px';
+      tip.style.left = Math.max(4, Math.min(left ? r.left - w - 8 : x, window.innerWidth - w - 4)) + 'px';
       tip.style.top = Math.max(4, y + ht > window.innerHeight - 4 ? (at ? at.y - ht - 8 : r.bottom - ht) : y) + 'px';
     }
 
@@ -998,7 +1032,7 @@
       const mx = this.store.mix;
       const mcol = this.colDef(mx.measure) || {};
       const P = mx.values.length;
-      let h = `<div class="tp-ctip-h">${esc(mx.name + (head ? ' trend' : ''))}<span> · ${esc(mcol.key ? this.labelFor(mcol) : '')}</span></div>`;
+      let h = `<div class="tp-ctip-h">${esc(this.mixField(mx) + (head ? ' trend' : ''))}<span> · ${esc(mcol.key ? this.labelFor(mcol) : '')}</span></div>`;
       if (!mx.measure) return h + `<div class="tp-ctip-n">${esc(TREND_NONE)}</div>`;
       if (head) {
         h += `<div class="tp-ctip-n">${P ? esc(mx.values[0] + ' to ' + mx.values[P - 1] + ' (' + P + (P === 1 ? ' period' : ' periods') + ')') : 'No dates to show'}</div>`;
@@ -1007,7 +1041,7 @@
         return h;
       }
       // A period's tooltip leads with the number: "Sales by Order Month".
-      h = `<div class="tp-ctip-h">${esc(mcol.key ? this.labelFor(mcol) : '')}<span> by ${esc(mx.name)}</span></div>`;
+      h = `<div class="tp-ctip-h">${esc(mcol.key ? this.labelFor(mcol) : '')}<span> by ${esc(this.mixField(mx))}</span></div>`;
       const s = this.trendSeries(a), t = this.trendStats(s);
       if (t.last < 0) return h + '<div class="tp-ctip-n">Nothing to show</div>';
       const f = v => v == null ? 'no value' : R.formatNumber(v, mcol.spec);
@@ -1018,6 +1052,7 @@
       if (t.last > t.first) {
         h += '<div class="tp-ctip-sum">';
         if (t.change != null) h += `<div class="tp-ctip-n">${esc(mx.values[t.first] + ' to ' + mx.values[t.last])}: ${esc(this.trendChangeText(t.change).slice(2))}</div>`;
+        if (this.cfg.trend.change === 'step' && t.step != null && t.prev !== t.first) h += `<div class="tp-ctip-n tp-ctip-n2">${esc(mx.values[t.prev] + ' to ' + mx.values[t.last])}: ${esc(this.trendChangeText(t.step).slice(2))}</div>`;
         h += `<div class="tp-ctip-n">High: ${esc(f(s[t.hi]) + ' (' + mx.values[t.hi] + ')')}</div><div class="tp-ctip-n tp-ctip-n2">Low: ${esc(f(s[t.lo]) + ' (' + mx.values[t.lo] + ')')}</div></div>`;
       }
       return h;
@@ -1161,8 +1196,8 @@
       const st = this.store;
       // A hidden column gives its lines back as columns of their own, so hiding it never hides them too.
       const hidden = new Set(this.layout.hidden || []);
-      const off = Object.keys(this.cfg.columnTypes).filter(k => { const c = this.colDef(k); return !c || hidden.has(k) || this.ownHidden(c); });
-      const sig = JSON.stringify(this.cfg.columnTypes) + '|' + off.join('\u0001');
+      const off = Object.keys(this.cfg.columnTypes).filter(k => { const c = this.colDef(k); return !c || hidden.has(k) || this.inDetails(k) || this.ownHidden(c); });
+      const sig = JSON.stringify([this.cfg.columnTypes, this.cfg.details]) + '|' + off.join('\u0001');
       if (this.stackFor === st && this.stackSig === sig && this.stackN === st.columns.length) return this.stackRes;
       const cand = new Map();
       for (const c of st.columns) {
@@ -1171,8 +1206,9 @@
         const list = [];
         for (const l of t.lines) {
           if (l.field === TREND_LINE + c.key) { if (st.mixes && st.mixes[l.field]) list.push(this.trendLineDef(c)); continue; }
+          if (l.field === CHG_LINE + c.key) { if (st.mixes && st.mixes[TREND_LINE + c.key]) list.push(Object.defineProperty(Object.assign(this.trendLineDef(c), { key: l.field, chg: true }), 'label', { get: () => this.labelFor(c) + ' change' })); continue; }
           const x = this.colDef(l.field);
-          const ok = x && (!x.virtual || ((x.vkind === 'pct' || x.vkind === 'pgrp') && x.srcKey === c.key && this.addsUp(c)));
+          const ok = x && !this.inDetails(l.field) && (!x.virtual || ((x.vkind === 'pct' || x.vkind === 'pgrp') && x.srcKey === c.key && this.addsUp(c)));
           if (ok && x.key !== c.key && !list.includes(x)) list.push(x);
         }
         if (list.length) cand.set(c.key, list);
@@ -1194,7 +1230,25 @@
 
     // A trend line's text for a stacked cell: the chart, and its summary for screen readers.
     trendLineItem(x, a, shared) {
-      return this.onMix(x, () => a ? { label: x.label, h: this.mixSvg(a, shared), sr: esc(this.trendLabel(a)), cls: ' tl', attr: ` data-mk="${esc(x.key)}"` } : { label: x.label, h: '', cls: ' tl' });
+      const attr = ` data-mk="${esc(x.mixKey)}"`;
+      if (x.chg) return this.onMix(x, () => { const g = a && this.changeOf(a); return { label: x.label, h: g ? g.h : '', sr: g ? esc(g.text) : '', cls: ' tc', attr }; });
+      return this.onMix(x, () => {
+        if (!a) return { label: x.label, h: '', cls: ' tl' };
+        const g = this.cfg.trend.beside && this.changeOf(a), svg = this.mixSvg(a, shared);
+        return { label: x.label, h: g ? g.h + svg : svg, sr: esc(this.trendLabel(a)), cls: ' tl' + (this.cfg.trend.beside ? ' bs' : ''), attr };
+      });
+    }
+
+    // A trend's change as "▲ 12%": the first period to the latest, or the one before to the latest. A trend that starts
+    // at 0, or has one period, has no change to show. The arrow says the direction; color only adds good or bad.
+    changeOf(a) {
+      const mx = this.store.mix, t = this.trendStats(this.trendSeries(a, mx));
+      const step = this.cfg.trend.change === 'step', v = step ? t.step : t.change;
+      if (v == null || !isFinite(v)) return null;
+      const p = Math.round(Math.abs(v) * 100), tone = this.cfg.trend.tone[mx.measure];
+      const cls = p && tone ? (v > 0) === (tone === 'up') ? ' good' : ' bad' : '';
+      const text = (p ? (v > 0 ? 'up ' : 'down ') + p.toLocaleString() + '%' : 'about the same') + ', ' + mx.values[step ? t.prev : t.first] + ' to ' + mx.values[t.last] + (cls ? ',' + cls : '');
+      return { text, h: `<span class="tp-chg${cls}"><span aria-hidden="true">${p ? (v > 0 ? '▲ ' : '▼ ') + p.toLocaleString() + '%' : '0%'}</span><span class="tp-sr">${esc(text)}</span></span>` };
     }
 
     // The columns that need totals: those on screen and the fields stacked under them.
@@ -1422,7 +1476,7 @@
       }
       // A trend column hides with the number it shows.
       if (col.chart && col.trendOf) { const m = this.colDef(col.trendOf); if (m && this.ownHidden(m)) return true; }
-      return this.stackMap().ins.has(col.key) || this.ownHidden(col);
+      return this.inDetails(col.key) || this.stackMap().ins.has(col.key) || this.ownHidden(col);
     }
 
     // Hidden by its own parameter or "Hide when" rule; a stacked line hidden this way is left out of its cell.
@@ -1530,6 +1584,8 @@
       const disp = this.groupRows(cols, idx, this.groupKeys());
       this.fillRunning(cols, idx);
       this.view = { cols, idx, disp, totals, nFrozen, stk, spans: this.groupSpans(cols) };
+      this.viewStore = st;
+      this.detailDrawn = null;
     }
 
     // ---------- column groups ----------
@@ -1796,6 +1852,9 @@
         if (A == null || B == null) return null;
         return t.mode === 'diff' ? A - B : B ? (A - B) / B : null;
       }
+      // A number that went blank on some combined rows has no total: averaging or counting the rest would be wrong.
+      const st = this.store, roll = c.isNum && st.rollSpec && st.rollSpec.get(c.key);
+      if (roll && roll.type === 'none' && rows.some(i => st.srcRows[i].length > 1)) return null;
       return R.computeTotal(t, c.key, rows, k => this.store.raw[k], c.isNum ? null : k => this.store.fmt[k]);
     }
 
@@ -1973,6 +2032,12 @@
       return c.isNum ? t.number : c.isDate ? t.date : t.string;
     }
 
+    // A number that couldn't be combined from several sheet rows is blank, not Null: the sheet did have values.
+    notCombined(c, i) {
+      const st = this.store, t = c.isNum && st.rollSpec && st.rollSpec.get(c.key);
+      return !!t && t.type === 'none' && st.srcRows[i].length > 1;
+    }
+
     // ---------- DOM ----------
 
     buildDom() {
@@ -1989,12 +2054,15 @@
           <button class="tp-icon tp-gear" type="button" title="Format table" aria-label="Format table" hidden>${ICONS.gear}</button>
           <button class="tp-icon tp-info" type="button" aria-label="Load timing">${ICONS.info}</button>
         </div>
+        <div class="tp-main">
         <div class="tp-scroll" tabindex="0" role="grid" aria-multiselectable="true" aria-label="Table" aria-describedby="tp-kbhelp">
           <div class="tp-grid" role="presentation">
             <div class="tp-top" role="presentation"><div class="tp-head" role="rowgroup"></div><div class="tp-tot tp-tot-top" role="rowgroup"></div></div>
             <div class="tp-body" role="presentation"><div class="tp-pad" aria-hidden="true"></div><div class="tp-rows" role="rowgroup"></div></div>
             <div class="tp-tot tp-tot-bottom" role="rowgroup"></div>
           </div>
+        </div>
+        <aside class="tp-detail" aria-label="Row details" hidden></aside>
         </div>
         <span id="tp-kbhelp" class="tp-sr">Arrow keys move between cells. Enter sorts a column, opens a column group's menu, or opens and closes a subtotal row. Space selects a row. Shift with arrow keys selects cells to copy. Alt+Down Arrow opens a column's menu, and Shift+F10 opens a cell's menu.</span>
         <span class="tp-sr tp-say" aria-live="polite"></span>
@@ -2019,6 +2087,7 @@
       q('.tp-lchip').addEventListener('click', e => { if (e.currentTarget.dataset.mode === 'menu') this.openPresets(e.currentTarget); else this.resetLocal(); });
       q('.tp-lay').addEventListener('click', e => this.openPresets(e.currentTarget));
       q('.tp-vfs').addEventListener('click', e => {
+        if (e.target.closest('button[data-all]')) { this.clearFilters(); this.scroller.focus({ preventScroll: true }); return; }
         if (e.target.closest('button[data-top]')) {
           if (this.canEditLayout()) return this.updateLayout({ topN: null });
           this.sessionTopN = null;
@@ -2040,6 +2109,16 @@
       document.addEventListener('dragstart', e => e.preventDefault());
       this.wireHead();
       this.wireBody();
+      this.detailEl = q('.tp-detail');
+      this.detailEl.addEventListener('click', e => {
+        if (e.target.closest('.tp-dx')) return this.closeDetail(true);
+        const w = e.target.closest('.tp-dmore') && this.detailEl.querySelector('.tp-dtw');
+        if (w) w.scrollLeft += Math.max(80, w.clientWidth - w.querySelector('th').offsetWidth);
+      });
+      // Scroll events don't bubble, so this listens on the way down.
+      this.detailEl.addEventListener('scroll', () => { this.mixTipHide(); this.detailCue(); }, { capture: true, passive: true });
+      for (const n of ['mouseover', 'focusin']) this.detailEl.addEventListener(n, e => this.detailTip(e.target.closest('[data-dtr]')));
+      for (const n of ['mouseleave', 'focusout']) this.detailEl.addEventListener(n, () => this.mixTipHide());
     }
 
     setStatus(msg, isError) {
@@ -2081,11 +2160,15 @@
           chips.push(`<button type="button" class="tp-chip tp-vchip" data-k="${esc(c.key)}" title="${esc(c.label + (f.keep ? ' kept: ' : ' excluded: ') + list.join(', ') + '\nClick to remove this filter')}">${esc(text.length > 48 ? text.slice(0, 47) + '…' : text)} ✕</button>`);
         }
       }
+      // Two or more filters, counting the filter row's boxes and search, get one chip that clears them together.
+      const active = st ? this.view.cols.reduce((n, c) => { const f = this.filters[c.key] || {}; return n + (f.text || f.min || f.max ? 1 : 0); }, chips.length + (this.search ? 1 : 0)) : 0;
+      if (active > 1) chips.unshift(`<button type="button" class="tp-chip tp-vchip" data-all="1" title="Clear the ${active} table filters and search. Tableau's own filters stay.">Clear all filters ✕</button>`);
       const top = st && this.topNActive();
       if (top) {
         const tc = this.colDef(top.key);
         chips.push(`<button type="button" class="tp-chip tp-vchip" data-top="1" title="Showing the ${top.dir === 'bottom' ? 'smallest' : 'largest'} ${top.n} rows${this.groups ? ' in each group' : ''}; the rest are in Other.\nClick to show all rows">${esc((top.dir === 'bottom' ? 'Bottom ' : 'Top ') + top.n + ' by ' + this.labelFor(tc))} ✕</button>`);
       }
+      this.syncDetail();
       const vfs = q('.tp-vfs');
       const html = chips.join('');
       if (vfs.innerHTML !== html) vfs.innerHTML = html;
@@ -2475,6 +2558,7 @@
         return out + esc(v.slice(at));
       };
       const base = this.navPre().length + 1;
+      const dj = this.detailCol(), dAt = this.detail ? this.detail.at : -1;
       // A ticked text value is hidden when it and every text column to its left match the row above (links must
       // match too). Group and Other rows, and the first row on screen, start a new run.
       const repMemo = new Map();
@@ -2552,7 +2636,7 @@
           if (cols[j].chart) { h += `<div ${this.cellAttrs(cols[j], 'mix' + (inRange ? ' rg' : ''))} data-c="${j}">${this.onMix(cols[j], mx => this.mixSvg(mx.parts[d], true))}</div>`; continue; }
           const v = fmts[j][d];
           const f = fs[j];
-          let inner = v == null ? nulls[j] : this.cfInner(f, mark(j, v));
+          let inner = v == null ? this.notCombined(cols[j], d) ? '' : nulls[j] : this.cfInner(f, mark(j, v));
           const lk = links[j];
           const url = lk && this.safeUrl(lk.urls[d]);
           if (url && (v != null || lk.label)) {
@@ -2565,9 +2649,9 @@
           if (stk[j]) inner = this.stackHtml(v == null && !rep ? `<span class="tp-nulv">${inner}</span>` : inner, stk[j].map(x => {
             if (x.tline) return this.trendLineItem(x, this.mixOf(x).parts[d], true);
             const xv = st.fmt[x.key][d];
-            return { label: x.label, h: xv == null ? esc(this.nullFor(x)) : esc(xv), cls: (xv == null ? ' nul' : '') + (x.isNum ? this.negCls(x, st.raw[x.key][d]) : '') };
+            return { label: x.label, h: xv == null ? this.notCombined(x, d) ? '' : esc(this.nullFor(x)) : esc(xv), cls: (xv == null ? ' nul' : '') + (x.isNum ? this.negCls(x, st.raw[x.key][d]) : '') };
           }), cols[j].isNum);
-          h += `<div ${this.cellAttrs(cols[j], (stk[j] ? stkCls : '') + (v == null && !stk[j] ? 'nul' : '') + (inRange ? ' rg' : '') + (f && !rep ? ' cf' : '') + (rep ? ' rep' : '') + (nextHid && nextHid[j] ? ' rpn' : '') + (reds[j] ? this.negCls(cols[j], st.raw[cols[j].key][d]) : ''), f && !rep ? f.style : '')} data-c="${j}">${inner}</div>`;
+          h += `<div ${this.cellAttrs(cols[j], (stk[j] ? stkCls : '') + (j === dj ? 'dt ' : '') + (v == null && !stk[j] ? 'nul' : '') + (inRange ? ' rg' : '') + (f && !rep ? ' cf' : '') + (rep ? ' rep' : '') + (nextHid && nextHid[j] ? ' rpn' : '') + (reds[j] ? this.negCls(cols[j], st.raw[cols[j].key][d]) : ''), f && !rep ? f.style : '')} data-c="${j}">${inner}${j === dj ? `<button type="button" class="tp-dbtn${d === dAt ? ' on' : ''}" tabindex="-1" aria-hidden="true" title="${d === dAt ? 'Close details' : 'Show details'}">${d === dAt ? '‹' : '›'}</button>` : ''}</div>`;
         }
         h += '</div>';
       }
@@ -2808,6 +2892,7 @@
         c.w = Math.max(MIN_W, w0 + ev.clientX - x0);
         this.grid.style.setProperty('--cols', this.template());
         this.grid.style.width = this.view.cols.reduce((s, x) => s + x.w, 0) + 'px';
+        this.sizeDetail();
       };
       const up = () => {
         window.removeEventListener('mousemove', move);
@@ -2850,9 +2935,10 @@
         ctx.font = fontOf(this.el);
       }
       // A trend line needs room to be read.
-      if (sl.some(x => x.tline)) w = Math.max(w, 110);
+      if (sl.some(x => x.tline)) w = Math.max(w, sl.some(x => x.tline && !x.chg) ? this.cfg.trend.beside ? 150 : 110 : 60);
       const ds = this.flagsDups(c) && this.cfStats[c.key] && this.cfStats[c.key].counts;
       if (ds) { let mx = 0; for (const n of ds.values()) if (n > mx) mx = n; if (mx > 1) w += width('×' + mx.toLocaleString()) + 6; }
+      if (i === this.detailCol()) w += 16;
       ctx.font = fontOf(this.el, 700, sl.length ? 1.08 : 1);
       const tot = this.view.totals && this.view.totals[c.key];
       if (tot != null) w = Math.max(w, width(this.totText(c, tot)));
@@ -2923,7 +3009,7 @@
     wireBody() {
       this.rowsEl.addEventListener('mousedown', e => {
         // A link click opens the link and nothing else: no selection, no redraw that would swallow the click.
-        if (e.button !== 0 || e.target.closest('a.tp-link')) return;
+        if (e.button !== 0 || e.target.closest('a.tp-link, .tp-dbtn')) return;
         const r = this.rowAt(e.target);
         const cell = e.target.closest('[data-c]');
         if (r < 0 || !cell) return;
@@ -2946,7 +3032,7 @@
         this.hover(e);
       });
       this.rowsEl.addEventListener('mouseup', e => {
-        if (e.target.closest('a.tp-link')) { this.dragStart = null; return; }
+        if (e.target.closest('a.tp-link, .tp-dbtn')) { this.dragStart = null; return; }
         const ds = this.dragStart;
         this.dragStart = null;
         if (!ds || ds.moved || e.shiftKey) { this.renderBody(true); return; }
@@ -2967,6 +3053,14 @@
       this.el.querySelector('.tp-bar').addEventListener('mousedown', e => {
         if (e.button === 0 && !e.target.closest('button, input')) this.clearSelection();
       });
+      this.rowsEl.addEventListener('click', e => {
+        const d = e.target.closest('.tp-dbtn') && this.view.disp[this.rowAt(e.target)];
+        if (typeof d !== 'number') return;
+        // The redraw replaces the button, so focus goes to the table, on this row.
+        this.kc = { k: this.navPre().length + this.rowAt(e.target), c: this.detailCol() };
+        this.scroller.focus({ preventScroll: true });
+        if (this.detail && this.detail.at === d) this.closeDetail(); else this.showDetail(d);
+      });
       this.rowsEl.addEventListener('click', e => { if (e.target.closest('button[data-a="clear-filters"]')) this.clearFilters(); });
       // Right-click copy: Tableau Desktop keeps Ctrl+C for itself, so this is the reliable way to copy.
       this.rowsEl.addEventListener('contextmenu', e => {
@@ -2975,7 +3069,7 @@
         const cell = e.target.closest('[data-c]');
         this.openCellMenu(r, cell ? +cell.dataset.c : -1, e.clientX, e.clientY);
       });
-      this.el.addEventListener('contextmenu', e => { if (!e.target.closest('input, textarea')) e.preventDefault(); });
+      this.el.addEventListener('contextmenu', e => { if (!e.target.closest('input, textarea, .tp-detail')) e.preventDefault(); });
     }
 
     // The right-click menu for a body cell (also Shift+F10 or the Menu key): Keep only, Exclude and the copy options.
@@ -2991,12 +3085,15 @@
       const pick = this.pickedValues();
       const short = s => s.length > 30 ? s.slice(0, 29) + '…' : s;
       const shown = pick && (pick.values.length === 1 ? '"' + short(this.valueText(pick.col, pick.values[0])) + '"' : pick.values.length + ' values');
+      const dr = this.cfg.details.on && r >= 0 && typeof this.view.disp[r] === 'number' ? this.view.disp[r] : -1;
       const html = '<div class="tp-menu" role="menu">' +
+        (dr >= 0 ? '<button type="button" role="menuitem" data-dt="1">' + (this.detail && this.detail.at === dr ? 'Close' : 'Show') + ' details</button><hr>' : '') +
         (pick ? `<button type="button" role="menuitem" data-v="keep">Keep only ${esc(shown)}</button><button type="button" role="menuitem" data-v="exclude">Exclude ${esc(shown)}</button><hr>` : '') +
         `<button type="button" role="menuitem" data-m="cells">${what}</button>` +
         '<button type="button" role="menuitem" data-m="headers">Copy with headers</button><hr>' +
         `<button type="button" role="menuitem" data-m="all">Copy whole table (${this.view.idx.length.toLocaleString()} rows)</button></div>`;
       this.openPop({ getBoundingClientRect: () => ({ left: x, bottom: y }) }, html, pop => pop.addEventListener('click', ev => {
+        if (ev.target.closest('button[data-dt]')) { this.closePop(); return this.detail && this.detail.at === dr ? this.closeDetail() : this.showDetail(dr); }
         const v = ev.target.closest('button[data-v]');
         if (v) { this.closePop(); return this.valueFilter(pick, v.dataset.v); }
         const b = ev.target.closest('button[data-m]');
@@ -3005,6 +3102,194 @@
         const text = this.copyText(b.dataset.m);
         if (text) this.copyToClipboard(text, b.dataset.m === 'all' ? this.view.idx.length : null);
       }));
+    }
+
+    // ---------- row details ----------
+
+    // Fields shown in the details leave the table as columns.
+    inDetails(key) { const d = this.cfg.details; return d.on && d.fields.includes(key); }
+
+    // The column whose rows carry the details button: the last of the leading text columns, which names the row.
+    detailCol() {
+      if (!this.cfg.details.on) return -1;
+      const cols = this.view.cols, j = cols.findIndex(c => !c.isNum);
+      if (j < 0) return cols.findIndex(c => !c.chart);
+      let k = j;
+      while (cols[k + 1] && !cols[k + 1].isNum && !cols[k + 1].chart) k++;
+      return k;
+    }
+
+    rowTexts(i) { const st = this.store; return st.columns.filter(c => !c.isNum && !c.virtual).map(c => [c.key, st.fmt[c.key][i]]); }
+
+    showDetail(i) {
+      if (!this.cfg.details.on) return;
+      const was = this.detail;
+      this.detail = { at: i, st: this.store, texts: this.rowTexts(i) };
+      this.detailEl.hidden = false;
+      this.detailDrawn = null;
+      // Opening narrows the table, so it redraws in full once; moving to another row only redraws the rows.
+      if (!was) this.refresh(); else { this.syncDetail(); this.renderBody(true); }
+      if (!this.detail) return;
+      if (!was) this.say('Details open for ' + this.detailTitle(i) + '. Tab moves to them, Escape closes them.');
+      // In a narrow window the panel covers the table, so focus moves into it.
+      if (!was && getComputedStyle(this.detailEl).position === 'absolute') { const x = this.detailEl.querySelector('.tp-dx'); if (x) x.focus(); }
+    }
+
+    closeDetail(focus) {
+      if (!this.detail) return;
+      this.detail = null;
+      this.detailEl.hidden = true;
+      this.detailEl.innerHTML = '';
+      this.detailW = 0;
+      this.mixTipHide();
+      this.refresh();
+      if (focus) this.scroller.focus({ preventScroll: true });
+      this.say('Details closed');
+    }
+
+    // After a filter or sort the open row keeps its place in the data. After new data it is found again by its text
+    // values, if just one row has them. Otherwise the panel closes rather than show another row.
+    syncDetail() {
+      const o = this.detail, st = this.store;
+      if (!o || !st || this.viewStore !== st) return;
+      if (this.detailDrawn === st) return this.sizeDetail();
+      if (!this.cfg.details.on) return this.closeDetail();
+      const same = i => i < st.n && o.texts.every(([k, v]) => st.fmt[k] && st.fmt[k][i] === v);
+      const idx = this.view.idx;
+      let at = -1;
+      if (o.st === st && o.at >= 0) { if (idx.includes(o.at)) at = o.at; }
+      else { const f = idx.filter(same); if (f.length === 1) at = f[0]; }
+      if (at < 0) { o.at = -1; if (st.complete) this.closeDetail(); return; }
+      const moved = at !== o.at;
+      o.at = at; o.st = st;
+      this.detailDrawn = st;
+      const el = this.detailEl, top = el.scrollTop, html = this.detailHtml(at);
+      // Left alone when nothing changed, so selected text and focus stay.
+      if (html !== this.detailWas || !el.firstChild) {
+        const act = document.activeElement, tr = act && act.closest('[data-dtr]');
+        const f = el.contains(act) && (tr ? `[data-dtr="${CSS.escape(tr.dataset.dtr)}"]` : act.closest('.tp-dtw') ? '.tp-dtw' : '.tp-dx');
+        const w0 = el.querySelector('.tp-dtw'), sx = w0 ? w0.scrollLeft : 0, sy = w0 && !moved ? w0.scrollTop : 0;
+        this.mixTipHide();
+        el.innerHTML = this.detailWas = html;
+        this.sizeDetail();
+        el.scrollTop = top;
+        const w1 = el.querySelector('.tp-dtw');
+        if (w1) { w1.scrollLeft = sx; w1.scrollTop = sy; }
+        const x = f && (el.querySelector(f) || el.querySelector('.tp-dx'));
+        if (x) x.focus({ preventScroll: true });
+      }
+      this.sizeDetail();
+      if (moved) this.renderBody(true);
+    }
+
+    // The panel widens into space the table leaves empty, never over it, and doesn't shrink again from row to row.
+    sizeDetail() {
+      const el = this.detailEl, w = el.querySelector('.tp-dtw'), sc = this.scroller;
+      if (!this.detail) return;
+      el.style.setProperty('--tp-dh', Math.max(180, Math.round(el.clientHeight * 0.6)) + 'px');
+      const free = el.parentNode.clientWidth - (parseFloat(this.grid.style.width) || 0) - (sc.offsetWidth - sc.clientWidth);
+      if (w && w.scrollWidth > w.clientWidth) this.detailW = Math.max(this.detailW || 0, w.scrollWidth + el.offsetWidth - w.clientWidth);
+      el.style.setProperty('--tp-dw', Math.max(DETAIL_W, Math.min(free, this.detailW || 0)) + 'px');
+      this.detailCue();
+    }
+
+    // Says how many breakdown columns are out of sight to the right.
+    detailCue() {
+      const b = this.detailEl.querySelector('.tp-dmore'), w = this.detailEl.querySelector('.tp-dtw');
+      if (!b || !w) return;
+      const right = w.getBoundingClientRect().left + w.clientWidth;
+      const n = Array.from(w.querySelectorAll('thead .n')).filter(x => x.getBoundingClientRect().right > right + 1).length;
+      b.textContent = n ? n + ' more ' + (n === 1 ? 'column' : 'columns') + ' →' : '';
+      w.classList.toggle('more', n > 0);
+    }
+
+    // A trend line's periods, beside the panel.
+    detailTip(tr) {
+      const o = this.detail, mx = tr && o && this.store === o.st && (this.store.mixes || {})[tr.dataset.dtr];
+      if (!mx) return this.mixTipHide();
+      this.onMix({ mixKey: mx.key }, () => this.tipPlace(tr, null, this.trendTipHtml(mx.parts[o.at], false, true), true));
+    }
+
+    detailTitle(i) {
+      const c = this.view.cols[this.detailCol()], v = c && this.store.fmt[c.key][i];
+      return !c ? 'this row' : v == null ? this.nullFor(c) || 'this row' : v;
+    }
+
+    detailHtml(i) {
+      const st = this.store, src = st.src || st, rows = st.srcRows ? st.srcRows[i] : [i], cfg = this.cfg.details;
+      const named = this.view.cols[this.detailCol()];
+      const texts = this.view.cols.filter(c => !c.isNum && !c.chart && !c.isUrl && c !== named && st.fmt[c.key][i] != null);
+      const title = this.detailTitle(i);
+      const up = texts.map(c => st.fmt[c.key][i]).join(' · ');
+      let blank = false;
+      const cant = k => { const t = st.rollSpec && st.rollSpec.get(k); return !!t && t.type === 'none' && (rows.length > 1 || (st.raw[k][i] !== st.raw[k][i] && src.raw[k][rows[0]] === src.raw[k][rows[0]])); };
+      let h = `<div class="tp-dhead"><div><div class="tp-dt">${esc(title)}</div>${up ? `<div class="tp-dsub">${esc(up)}</div>` : ''}</div><button type="button" class="tp-icon tp-dx" title="Close details" aria-label="Close details">✕</button></div>`;
+
+      // Extra fields: a number's value for the row, or a text field's different values in it.
+      let f = '';
+      for (const k of cfg.fields) {
+        const c = st.columns.find(x => x.key === k && !x.virtual) || src.columns.find(x => x.key === k && !x.virtual);
+        if (!c || this.ownHidden(c)) continue;
+        let v;
+        if (c.isNum) {
+          if (cant(k)) { v = '–'; blank = true; } else { const x = st.fmt[k] && st.fmt[k][i]; v = esc(x == null ? this.nullFor(c) : x); }
+        } else {
+          const vals = this.detailValues(src, c, rows).map(([t]) => { const u = c.isUrl && this.safeUrl(t); return u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>` : esc(t); });
+          v = vals.slice(0, 8).join(', ') + (vals.length > 8 ? ' and ' + (vals.length - 8).toLocaleString() + ' more' : '');
+        }
+        f += `<dt>${esc(this.labelFor(c))}</dt><dd>${v}</dd>`;
+      }
+      if (f) h += `<dl class="tp-dl2">${f}</dl>`;
+
+      // The breakdown: the row's numbers for each value of one field, with the row's own numbers underneath.
+      const by = cfg.by && src.columns.find(x => x.key === cfg.by && !x.isNum);
+      if (by && st.srcRows && !this.ownHidden(by)) {
+        const nums = [];
+        this.view.cols.forEach((c, j) => { for (const x of [c].concat(this.view.stk[j] || [])) if (x.isNum && !x.virtual && !x.chart && !nums.includes(x)) nums.push(x); });
+        const raw = k => src.raw[k];
+        const val = (c, g) => { const t = st.rollSpec.get(c.key); return g.length === 1 ? src.raw[c.key][g[0]] : !t || t.type === 'none' ? null : R.computeTotal(t, c.key, g, raw, null); };
+        const lead = nums.find(c => (st.rollSpec.get(c.key) || {}).type === 'sum') || nums[0];
+        const groups = this.detailValues(src, by, rows);
+        if (lead && !(by.isDate || src.dates[by.key])) { const m = new Map(groups.map(g => [g, val(lead, g[1])])); const n = g => { const v = m.get(g); return v == null || v !== v ? -Infinity : v; }; groups.sort((a, b) => n(b) === n(a) ? 0 : n(b) - n(a)); }
+        const cell = (c, g) => { const v = val(c, g); if (v == null || v !== v || !isFinite(v)) { if (g.length > 1 && (st.rollSpec.get(c.key) || {}).type === 'none') { blank = true; return '–'; } return ''; } return esc(R.formatNumber(v, c.spec)); };
+        const own = c => { if (cant(c.key)) { blank = true; return '–'; } const v = st.fmt[c.key][i]; return v == null ? '' : esc(v); };
+        h += `<div class="tp-dhh"><h3 class="tp-dh">By ${esc(this.labelFor(by))}</h3><button type="button" class="tp-dmore" tabindex="-1" aria-hidden="true"></button></div>`;
+        if (!nums.length) h += `<p class="tp-dn">${groups.slice(0, DETAIL_ROWS).map(g => esc(g[0])).join(', ')}</p>`;
+        else h += `<div class="tp-dtw" tabindex="0" role="region" aria-label="By ${esc(this.labelFor(by))}"><table class="tp-dtab"><thead><tr><th scope="col">${esc(this.labelFor(by))}</th>${nums.map(c => `<th scope="col" class="n">${esc(this.labelFor(c))}</th>`).join('')}</tr></thead><tbody>` +
+          groups.slice(0, DETAIL_ROWS).map(([t, g]) => `<tr><th scope="row" title="${esc(t)}">${esc(t)}</th>${nums.map(c => `<td class="n">${cell(c, g)}</td>`).join('')}</tr>`).join('') +
+          `</tbody><tfoot><tr><th scope="row">${esc(title)}</th>${nums.map(c => `<td class="n">${own(c)}</td>`).join('')}</tr></tfoot></table></div>`;
+        if (groups.length > DETAIL_ROWS) h += `<p class="tp-dn">and ${(groups.length - DETAIL_ROWS).toLocaleString()} more; the bottom row counts them all.</p>`;
+      }
+      if (blank) h += '<p class="tp-dn">– means this number can\'t be combined from several sheet rows.' + (this.authoring ? ' For a ratio, set its Total to Ratio (A ÷ B) in Format.' : '') + '</p>';
+
+      // The row's charts, one per number: pies as their tooltips are, trends on a line each with the periods on hover or focus.
+      const seen = new Set();
+      let tl = '', per = '';
+      for (const mx of Object.values(st.mixes || {})) {
+        const id = (mx.trend ? 't:' : 'm:') + mx.measure, m = mx.measure && this.colDef(mx.measure);
+        if (!m || seen.has(id) || this.ownHidden(m) || (mx.trend && (this.layout.hidden || []).includes(m.key))) continue;
+        seen.add(id);
+        if (mx.trend) {
+          per = per || this.mixField(mx);
+          tl += this.onMix({ mixKey: mx.key }, () => {
+            const s = this.trendSeries(mx.parts[i]), t = this.trendStats(s), name = `<th scope="row">${esc(this.labelFor(m))}</th>`;
+            if (s.every(v => !v)) return `<tr>${name}<td class="none" colspan="3">No activity in these periods</td></tr>`;
+            const g = this.changeOf(mx.parts[i]);
+            return `<tr data-dtr="${esc(mx.key)}" tabindex="0" aria-label="${esc(this.trendLabel(mx.parts[i]))}">${name}<td class="ch">${this.trendSvg(mx.parts[i], true)}</td><td class="n">${esc(R.formatNumber(s[t.last], m.spec))}</td><td class="n">${g ? g.h : ''}</td></tr>`;
+          });
+        } else h += `<div class="tp-dcard">${this.onMix({ mixKey: mx.key }, () => this.mixTipHtml(mx.parts[i], false))}</div>`;
+      }
+      if (tl) h += `<div class="tp-dcard"><h3 class="tp-dh">Trends by ${esc(per)}</h3><table class="tp-dtrs"><thead><tr><td></td><td></td><th scope="col" class="n">Latest</th><th scope="col" class="n">Change</th></tr></thead><tbody>${tl}</tbody></table></div>`;
+      if (!f && !by && !seen.size) h += `<p class="tp-dn">${this.authoring ? 'Nothing to show yet. Pick fields under Format → Columns & totals → Row details.' : 'No more details for this row.'}</p>`;
+      return h;
+    }
+
+    // A field's different values in these sheet rows, each with its rows: dates in order, text A to Z.
+    detailValues(src, c, rows) {
+      const m = new Map(), f = src.fmt[c.key], t = src.dates[c.key] || (c.isDate ? src.raw[c.key] : null);
+      // Blanks are kept apart from text that reads the same, and come last.
+      for (const j of rows) { const v = f[j] == null ? null : f[j]; if (!m.has(v)) m.set(v, []); m.get(v).push(j); }
+      return Array.from(m).sort((a, b) => (a[0] == null) - (b[0] == null) || (t && a[0] != null ? (t[a[1][0]] || 0) - (t[b[1][0]] || 0) : 0) || collator.compare(a[0], b[0])).map(([v, g]) => [v == null ? this.nullFor(c) : v, g]);
     }
 
     // ---------- keep only / exclude ----------
@@ -3285,6 +3570,8 @@
         }
         return;
       }
+      // An open panel follows the row being clicked.
+      if (this.detail) this.showDetail(d);
       const tid = this.store.tuple[d];
       if (tid == null) { this.renderBody(true); return; }
       if (toggle) { if (this.selected.has(tid)) this.selected.delete(tid); else this.selected.add(tid); }
@@ -3402,7 +3689,7 @@
       this.activeEl = el;
       sc.setAttribute('aria-activedescendant', id);
       sc.classList.add('has-ad');
-      const tl = this.kbMode && el.querySelector('.tp-ln.tl[data-mk]'), tk = tl && this.store.mixes && this.store.mixes[tl.dataset.mk] ? tl.dataset.mk : null;
+      const tl = this.kbMode && el.querySelector('.tp-ln[data-mk]'), tk = tl && this.store.mixes && this.store.mixes[tl.dataset.mk] ? tl.dataset.mk : null;
       if (this.store.mix && this.kbMode && document.activeElement === sc && this.view.cols[this.kc.c].chart && (el.classList.contains('mix') || el.classList.contains('tp-h'))) this.onMix(this.view.cols[this.kc.c], () => this.mixTipShow(el, null));
       // A cell with a trend line under its value shows that trend's periods, as hovering the line does.
       else if (tk && document.activeElement === sc) this.onMix({ mixKey: tk }, () => this.mixTipShow(el, null));
@@ -3454,6 +3741,8 @@
         this.renderBody(true);
       }
       this.revealActive();
+      const d = this.detail && inBody(k) ? this.view.disp[k - pre] : null;
+      if (typeof d === 'number' && d !== this.detail.at) this.showDetail(d);
     }
 
     onGridKey(e) {
@@ -3503,6 +3792,7 @@
       }
       const link = this.activeEl && this.activeEl.querySelector('a.tp-link');
       if (link && e.key === 'Enter') return link.click();
+      if (e.key === 'Enter' && this.cfg.details.on) return this.detail && this.detail.at === d ? this.closeDetail() : this.showDetail(d);
       if (e.key !== ' ') return;
       const rect = this.activeEl ? this.activeEl.getBoundingClientRect() : null;
       this.range = { r0: kind.r, c0: c, r1: kind.r, c1: c };
@@ -3526,6 +3816,9 @@
 
     onKey(e) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && !e.target.closest('input')) {
+        // Text selected in the details panel copies as usual.
+        const ts = window.getSelection();
+        if (ts && !ts.isCollapsed && this.detailEl.contains(ts.anchorNode)) return;
         // From the keyboard with nothing highlighted, the active cell is copied.
         const kind = this.kc && this.navKind(this.kc.k);
         if (!this.range && this.kbMode && !this.selected.size && kind && kind.t === 'b' && e.target === this.scroller) this.range = { r0: kind.r, c0: this.kc.c, r1: kind.r, c1: this.kc.c };
@@ -3536,6 +3829,7 @@
       } else if (e.key === 'Escape') {
         if (!this.pop.hidden) return this.closePop();
         if (!e.target.isConnected || (e.target.closest && e.target.closest('input, textarea, select'))) return;
+        if (this.detail) return this.closeDetail(this.detailEl.contains(e.target));
         this.clearSelection();
       }
     }
@@ -4447,7 +4741,7 @@
         const c = this.colDef(k);
         const auto = this.autoHidden(c);
         const under = auto && this.stackHostOf(k);
-        const why = under ? 'Shown under ' + this.labelFor(this.colDef(under)) : 'Hidden by a parameter setting';
+        const why = this.inDetails(k) ? 'Shown in the row details' : under ? 'Shown under ' + this.labelFor(this.colDef(under)) : 'Hidden by a parameter setting';
         return `<label${auto ? ` class="muted" title="${esc(why)}"` : ''}><input type="checkbox" data-k="${esc(k)}"${!hidden.has(k) ? ' checked' : ''}${auto ? ' disabled' : ''}> ${esc(this.labelFor(c))}</label>`;
       }).join('') + (this.groupNames().length ? `<hr><label><input type="checkbox" data-g="1"${this.layout.hideGroups ? '' : ' checked'}> Show group headers</label>` : '') +
         '<hr><button type="button" data-a="all">Show all</button></div>';

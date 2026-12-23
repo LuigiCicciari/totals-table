@@ -6,6 +6,7 @@
   const $ = id => document.getElementById(id);
   let cfg, cols, params, sheet, legacyAtOpen = false, splitShown = false, savedSort = null, srcValues = {}, splitInfo = null, tpsPalettes = [];
   const MIX_PALETTE = ['#4e79a7', '#f28e2b', '#e15759', '#76b7b2', '#59a14f', '#edc948', '#b07aa1', '#ff9da7', '#9c755f', '#bab0ac'];
+  const TAB_KEY = 'totals-table-format-tab';
   const HEX = /^#[0-9a-f]{6}$/i;
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
@@ -14,6 +15,8 @@
     document.querySelectorAll('[role="tab"]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
     document.querySelectorAll('[role="tabpanel"]').forEach(p => { p.hidden = p.id !== 'tab-' + name; });
     document.querySelector('main').scrollTop = 0;
+    // The next time Format opens in this browser it starts on this tab.
+    try { localStorage.setItem(TAB_KEY, name); } catch (e) { /* storage blocked */ }
     if (name === 'columns') renderColumns();
     if (name === 'rules') renderRules();
     if (name === 'formatting') renderFormatting();
@@ -166,10 +169,12 @@
     const text = cols.filter(c => !c.isNum);
     $('splitField').innerHTML = '<option value="">None</option>' + text.map(c => `<option value="${esc(c.key)}">${esc(c.name)}</option>`).join('');
     $('splitField').value = text.some(c => c.key === sp.field) ? sp.field : '';
+    keepGone('splitField', sp.field);
     $('splitChart').value = sp.chart === 'bar' ? 'bar' : 'pie';
     const nums = cols.filter(c => c.isNum);
     $('splitMeasure').innerHTML = '<option value="">First column that adds up</option>' + nums.map(c => `<option value="${esc(c.key)}">${esc(c.name)}</option>`).join('');
     $('splitMeasure').value = nums.some(c => c.key === sp.measure) ? sp.measure : '';
+    keepGone('splitMeasure', sp.measure);
     const vals = srcValues[$('splitField').value] || [];
     // A saved choice the list can't show (past 60 values, or gone from the data for now) stays, so Save doesn't drop it.
     const keep = savedSort && savedSort.sortBy && savedSort.field === $('splitField').value && !vals.includes(savedSort.sortBy) ? savedSort.sortBy : null;
@@ -180,13 +185,34 @@
     $('splitNote').textContent = on ? splitNotes($('splitField').value, vals).join(' ') : '';
     renderScope();
     renderTrend();
+    renderDetails();
   }
 
   function isDateField(key) {
     return !!key && !!splitInfo && Array.isArray(splitInfo.dateKeys) && splitInfo.dateKeys.includes(key);
   }
 
-  const nameOf = k => (cols.find(c => c.key === k) || {}).name || k;
+  const nameOf = k => (cols.find(c => c.key === k) || {}).name || R.normName(k);
+
+  // A saved field that has left the sheet stays chosen, so opening and saving Format never drops it.
+  function keepGone(id, v) {
+    if (!v || cols.some(c => c.key === v)) return;
+    $(id).add(new Option(nameOf(v) + ' (not on the sheet)', v));
+    $(id).value = v;
+  }
+
+  // How a number combines when rows do: its totals rule as set right now, '' when it can't.
+  function rollType(c) {
+    const t = R.resolveTotal(c, cols, rulesDoc(), cfg.totalOverrides[c.key], 'safe');
+    if (t.type === 'ratio') return t.numKey && t.denKey ? 'ratio' : '';
+    return ['sum', 'min', 'max', 'wavg'].includes(t.type) ? t.type : '';
+  }
+
+  // Which numbers go blank once rows combine, and what to do about it.
+  function blankNote() {
+    const bad = cols.filter(c => c.isNum && !rollType(c)).map(pickName);
+    return bad.length ? 'On rows that combine, ' + bad.join(', ') + (bad.length > 1 ? ' go' : ' goes') + ' blank, because averages, counts and numbers with no total set can\'t be combined. If one is a ratio, set its Total to Ratio (A ÷ B) in the list below.' : '';
+  }
 
   // Fields that can mark rows: text fields with at most three values (True/False, Current/blank), other than the split
   // field. A saved choice stays listed.
@@ -199,6 +225,7 @@
     const flags = flagFields();
     $('scopeField').innerHTML = '<option value="">All rows on the sheet</option>' + flags.map(c => `<option value="${esc(c.key)}">Only rows where ${esc(c.name)} is True or Current</option>`).join('');
     $('scopeField').value = flags.some(c => c.key === cfg.scope) ? cfg.scope : '';
+    keepGone('scopeField', cfg.scope);
     const on = !!$('scopeField').value;
     const n = on && splitInfo && splitInfo.onCounts ? splitInfo.onCounts[cfg.scope] : null;
     $('scopeNote').textContent = !on ? '' : (n != null ? n.toLocaleString() + ' of ' + splitInfo.source.toLocaleString() + ' sheet rows are True or Current. ' : '') +
@@ -210,28 +237,76 @@
     const dates = cols.filter(c => !c.isNum && isDateField(c.key) && c.key !== cfg.split.field);
     $('trendField').innerHTML = '<option value="">None</option>' + dates.map(c => `<option value="${esc(c.key)}">${esc(c.name)}</option>`).join('');
     $('trendField').value = dates.some(c => c.key === tr.field) ? tr.field : '';
+    keepGone('trendField', tr.field);
     $('trendChart').value = tr.chart === 'cols' ? 'cols' : 'line';
     const nums = trendFits();
     // A trend column saved without a number shows the one the table uses: the first Sum, else the first ratio.
-    const first = ((splitInfo && splitInfo.sumKeys) || [])[0] || (nums[0] || {}).key;
+    const first = (nums.find(c => rollType(c) === 'sum') || nums[0] || {}).key;
     const picked = new Set(tr.columns.map(k => k || first));
-    $('trendCols').innerHTML = nums.length ? nums.map(c => `<label><input type="checkbox" value="${esc(c.key)}"${picked.has(c.key) ? ' checked' : ''}> ${esc(c.name)}</label>`).join('') : '<span class="muted small">No number on the sheet totals as a Sum or a ratio.</span>';
+    const gone = tr.columns.filter(k => k && !nums.some(c => c.key === k));
+    $('trendCols').innerHTML = nums.length || gone.length ? nums.map(c => `<label><input type="checkbox" value="${esc(c.key)}"${picked.has(c.key) ? ' checked' : ''}> ${esc(pickName(c))}</label>`).join('') +
+      gone.map(k => `<label><input type="checkbox" value="${esc(k)}" checked> ${esc(nameOf(k))} (${cols.some(c => c.key === k) ? 'needs a Sum or Ratio total' : 'not on the sheet'})</label>`).join('') : '<span class="muted small">No number on the sheet totals as a Sum or a ratio.</span>';
     const flags = flagFields().filter(c => c.key !== cfg.scope);
     $('trendWindow').innerHTML = '<option value="">All rows on the sheet</option>' + flags.map(c => `<option value="${esc(c.key)}">Rows where ${esc(c.name)} is True or Current</option>`).join('');
     $('trendWindow').value = flags.some(c => c.key === tr.window) ? tr.window : '';
+    keepGone('trendWindow', tr.window);
     $('trendSortBy').value = tr.sortBy === 'change' ? 'change' : '';
     $('trendScale').value = tr.scale === 'shared' ? 'shared' : '';
     $('trendEmpty').value = tr.empty === 'zero' ? 'zero' : '';
     const on = !!$('trendField').value;
     ['trendChart', 'trendWindow', 'trendSortBy', 'trendScale', 'trendEmpty', 'trendLinesAdd', 'trendLinesOff'].forEach(id => { $(id).disabled = !on; });
     $('trendCols').querySelectorAll('input').forEach(x => { x.disabled = !on; });
+    $('trendBeside').checked = !!tr.beside;
+    $('trendChange').value = tr.change === 'step' ? 'step' : '';
+    ['trendBeside', 'trendChange'].forEach(id => { $(id).disabled = !on; });
+    // Numbers that show a change say which direction is good; without a choice the arrow has no color.
+    const chg = nums.filter(c => ((cfg.columnTypes[c.key] || {}).lines || []).some(l => l.field === '__tchg:' + c.key || (tr.beside && l.field === '__tline:' + c.key)));
+    $('trendTones').innerHTML = (chg.length ? '<span class="field">Which direction is good?</span>' : '') + chg.map(c => `<label class="field">${esc(pickName(c))} <select data-k="${esc(c.key)}"${on ? '' : ' disabled'}><option value="">No color</option><option value="up"${tr.tone[c.key] === 'up' ? ' selected' : ''}>Up is good</option><option value="down"${tr.tone[c.key] === 'down' ? ' selected' : ''}>Down is good</option></select></label>`).join('');
     $('trendNote').textContent = on ? trendNotes($('trendField').value).join(' ') : (splitInfo && !(splitInfo.dateKeys || []).length ? 'No date field is on the sheet yet.' : '');
+  }
+
+  // Row details: any field can go in the panel, except one that already has another job.
+  function renderDetails() {
+    const d = cfg.details;
+    const busy = [cfg.split.field, cfg.trend.field, cfg.scope, cfg.trend.window].filter(Boolean);
+    const can = cols.filter(c => !busy.includes(c.key) || d.fields.includes(c.key));
+    const gone = d.fields.filter(k => !cols.some(c => c.key === k));
+    $('detailsOn').checked = d.on;
+    $('detailFields').innerHTML = can.map(c => `<label><input type="checkbox" value="${esc(c.key)}"${d.fields.includes(c.key) ? ' checked' : ''}${d.on ? '' : ' disabled'}> ${esc(pickName(c))}</label>`).join('') +
+      gone.map(k => `<label><input type="checkbox" value="${esc(k)}" checked${d.on ? '' : ' disabled'}> ${esc(nameOf(k))} (not on the sheet)</label>`).join('');
+    const by = cols.filter(c => !c.isNum && c.key !== cfg.scope && c.key !== cfg.trend.window);
+    $('detailBy').innerHTML = '<option value="">None</option>' + by.map(c => `<option value="${esc(c.key)}">${esc(c.name)}</option>`).join('');
+    $('detailBy').value = by.some(c => c.key === d.by) ? d.by : '';
+    keepGone('detailBy', d.by);
+    $('detailBy').disabled = !d.on;
+    $('detailNote').textContent = d.on ? detailNotes(can).join(' ') : '';
+  }
+
+  // What picking these fields does to the rest of the table.
+  function detailNotes(can) {
+    const d = cfg.details, out = [], names = a => a.map(k => nameOf(k)).join(', ');
+    const gone = d.fields.concat(d.by).filter((k, n, a) => k && a.indexOf(k) === n && cols.some(c => c.key === k));
+    const text = gone.filter(k => cols.some(c => c.key === k && !c.isNum));
+    if (text.length) out.push('Rows that differ only by ' + names(text) + ' combine into one.');
+    if (text.length && blankNote()) out.push(blankNote());
+    if (text.length && !can.some(c => !c.isNum && !gone.includes(c.key))) out.push('No text field is left in the table, so every row combines into one. Keep at least one out of the details.');
+    const groups = cfg.layout.groupBy ? [].concat(cfg.layout.groupBy) : [], lost = gone.filter(k => groups.includes(k));
+    if (lost.length) out.push('Subtotals by ' + names(lost) + ' stop.');
+    const hosts = d.fields.filter(k => ((cfg.columnTypes[k] || {}).lines || []).length && cols.some(c => c.key === k));
+    if (hosts.length) out.push(names(hosts) + (hosts.length > 1 ? ' take the lines under them' : ' takes the lines under it') + ' out of the table.');
+    const under = d.fields.filter(k => hostOf(k) && !d.fields.includes(hostOf(k)));
+    if (under.length) out.push(names(under) + (under.length > 1 ? ' are' : ' is') + ' no longer a line under ' + names(under.map(hostOf).filter((k, n, a) => a.indexOf(k) === n)) + '.');
+    const sorted = [].concat(cfg.layout.sort || [], cfg.layout.topN || []).map(x => x && x.key).filter((k, n, a) => gone.includes(k) && a.indexOf(k) === n);
+    if (sorted.length) out.push('Sorting and Top N by ' + names(sorted) + ' stop.');
+    const linked = text.filter(k => Object.values(cfg.links).some(l => l && l.linkTo === k));
+    if (linked.length) out.push('Columns that link to ' + names(linked) + ' lose their link.');
+    if (!gone.length) out.push('Pick extra fields or a breakdown. Without them the panel shows only the row\'s charts, if it has any.');
+    return out;
   }
 
   // Numbers a trend can show: those that total as a Sum or a ratio.
   function trendFits() {
-    const ok = splitInfo ? (splitInfo.sumKeys || []).concat(splitInfo.ratioKeys || []) : null;
-    return cols.filter(c => c.isNum && (!ok || ok.includes(c.key)));
+    return cols.filter(c => c.isNum && ['sum', 'ratio'].includes(rollType(c)));
   }
 
   // Trend lines under columns: added under every sum or ratio column with a free line, or all removed.
@@ -260,9 +335,11 @@
     const out = [];
     const nv = (splitInfo && splitInfo.nValues && splitInfo.nValues[field]) || 0;
     if (nv > 60) out.push('This field has ' + nv.toLocaleString() + ' periods. The trend still draws, but columns get thin and the line busy; consider a coarser date level, such as months instead of weeks.');
-    const sums = splitInfo ? splitInfo.sumKeys || [] : null, ratios = splitInfo ? splitInfo.ratioKeys || [] : [];
-    if (sums && !sums.length && !ratios.length) out.push('No number on the sheet totals as a Sum or a ratio, so there is nothing to show. Add one, such as SUM(Sales).');
+    const fits = trendFits(), ratios = fits.filter(c => rollType(c) === 'ratio');
+    if (!fits.length) out.push('No number on the sheet totals as a Sum or a ratio, so there is nothing to show. Add one, such as SUM(Sales).');
     else if (ratios.length) out.push('A ratio\'s trend is worked out from its parts in each period; ' + (cfg.trend.empty === 'zero' ? 'a period with no value shows as 0.' : 'a period with no value shows a gap.'));
+    if (blankNote()) out.push(blankNote());
+    if (cfg.trend.beside && !Object.keys(cfg.columnTypes).some(k => cfg.columnTypes[k].lines.some(l => l.field === '__tline:' + k))) out.push('No column has a trend line under it yet, so there is no change to show beside one. Add trend lines above.');
     if (cfg.scope && !cfg.trend.window) out.push('The trend uses every row on the sheet, including those the number columns leave out.');
     if (!cfg.scope) out.push('For a trend over more dates than the numbers report, such as 6 weeks for a 1-week table, see "Trends with two date ranges" in How to use Totals Table, linked at the top.');
     return out;
@@ -307,7 +384,13 @@
     cfg.split = { field: $('splitField').value, chart: $('splitChart').value === 'bar' ? 'bar' : 'pie', measure: $('splitMeasure').value, sortBy: $('splitSortBy').value, scale: '' };
     cfg.scope = $('scopeField').value;
     cfg.trend = { field: $('trendField').value, columns: Array.from($('trendCols').querySelectorAll('input:checked')).map(x => x.value), window: $('trendWindow').value, chart: $('trendChart').value === 'cols' ? 'cols' : 'line',
-      sortBy: $('trendSortBy').value === 'change' ? 'change' : '', scale: $('trendScale').value === 'shared' ? 'shared' : '', empty: $('trendEmpty').value === 'zero' ? 'zero' : '' };
+      sortBy: $('trendSortBy').value === 'change' ? 'change' : '', scale: $('trendScale').value === 'shared' ? 'shared' : '', empty: $('trendEmpty').value === 'zero' ? 'zero' : '',
+      change: $('trendChange').value === 'step' ? 'step' : '', beside: $('trendBeside').checked, tone: Object.assign(Object.create(null), cfg.trend.tone) };
+    $('trendTones').querySelectorAll('select').forEach(x => { if (x.value) cfg.trend.tone[x.dataset.k] = x.value; else delete cfg.trend.tone[x.dataset.k]; });
+    // A picked field that isn't listed (off the sheet for now, or doing another job) stays saved.
+    const listed = new Set(Array.from($('detailFields').querySelectorAll('input')).map(x => x.value));
+    const by = $('detailBy').value;
+    cfg.details = { on: $('detailsOn').checked, fields: Array.from($('detailFields').querySelectorAll('input:checked')).map(x => x.value).concat(cfg.details.fields.filter(k => !listed.has(k))), by: by || (cols.some(c => c.key === cfg.details.by) ? '' : cfg.details.by) };
   }
 
   // ---------- chart colors ----------
@@ -438,7 +521,7 @@
     // Suggestions first: the column's own shares, then the parts of its ratio total.
     // Shares only mean something for a column whose total is a sum, not a ratio or an average.
     const sug = addsUp(c) ? [['__pct:' + c.key, '% of total'], ['__pgrp:' + c.key, '% of group']] : [];
-    if (cfg.trend.field && trendFits().includes(c)) sug.push(['__tline:' + c.key, 'Trend by ' + nameOf(cfg.trend.field)]);
+    if (cfg.trend.field && trendFits().includes(c)) sug.push(['__tline:' + c.key, 'Trend by ' + nameOf(cfg.trend.field)], ['__tchg:' + c.key, 'Change over the trend']);
     // A ratio part that isn't on the sheet is listed, greyed out, with what to do about it.
     const missing = [];
     for (const p of ratioInfo(c) || []) {
@@ -493,13 +576,14 @@
   // A column has lines of its own only while at least one of them can show; lines whose fields left the sheet don't count.
   function hasLines(key) {
     const t = cfg.columnTypes[key];
-    return !!t && cols.some(x => x.key === key) && t.lines.some(l => cols.some(x => x.key === l.field) || l.field === '__pct:' + key || l.field === '__pgrp:' + key || l.field === '__tline:' + key);
+    return !!t && cols.some(x => x.key === key) && t.lines.some(l => cols.some(x => x.key === l.field) || l.field === '__pct:' + key || l.field === '__pgrp:' + key || l.field === '__tline:' + key || l.field === '__tchg:' + key);
   }
 
   function staleName(v) {
     if (v.startsWith('__pct:')) return '% of total (only for columns that add up)';
     if (v.startsWith('__pgrp:')) return '% of group (only for columns that add up)';
     if (v.startsWith('__tline:')) return 'Trend (pick a date field under Trends)';
+    if (v.startsWith('__tchg:')) return 'Change (pick a date field under Trends)';
     return R.normName(v) + ' (not on the sheet)';
   }
 
@@ -1017,12 +1101,14 @@
 
   function wire() {
     document.querySelectorAll('[role="tab"]').forEach(t => t.addEventListener('click', () => { readSimple(); showTab(t.dataset.tab); }));
-    $('colRows').addEventListener('change', onColumnChange);
+    // A column's Total decides whether it can have a trend and whether it goes blank on combined rows.
+    $('colRows').addEventListener('change', e => { onColumnChange(e); renderTrend(); renderDetails(); });
     $('cfRows').addEventListener('change', onCfChange);
     $('cfRows').addEventListener('input', e => { if (/Value$|^tvText$/.test(e.target.dataset.k || '')) onCfChange(e); });
     $('cfRows').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b) onCfChange({ target: b }); });
     $('colRows').addEventListener('input', e => { if (['label', 'desc', 'group', 'multiplier', 'urlLabel', 'hwValues'].includes(e.target.dataset.k)) onColumnChange(e); });
     $('filename').addEventListener('input', preview);
+    $('rulesImport').addEventListener('click', () => $('rulesFile').click());
     $('rulesFile').addEventListener('change', e => {
       const f = e.target.files && e.target.files[0];
       if (!f) return;
@@ -1044,13 +1130,17 @@
       }
     });
     $('fmtRows').addEventListener('change', onFmtChange);
-    ['splitField', 'splitChart', 'splitMeasure', 'splitSortBy', 'scopeField', 'trendField', 'trendChart', 'trendCols', 'trendWindow', 'trendSortBy', 'trendScale', 'trendEmpty'].forEach(id => $(id).addEventListener('change', () => {
+    ['splitField', 'splitChart', 'splitMeasure', 'splitSortBy', 'scopeField', 'trendField', 'trendChart', 'trendCols', 'trendWindow', 'trendSortBy', 'trendScale', 'trendEmpty', 'trendBeside', 'trendChange', 'trendTones', 'detailsOn', 'detailFields', 'detailBy'].forEach(id => $(id).addEventListener('change', () => {
+      const at = document.activeElement, box = at && at.closest('#trendCols, #trendTones, #detailFields');
       readSplit();
       // Switching back to the saved field brings back its saved share sort.
       if (id === 'splitField' && savedSort && savedSort.sortBy && savedSort.field === cfg.split.field) cfg.split.sortBy = savedSort.sortBy;
       // A field marks rows for one job at a time.
       if (id === 'scopeField' && cfg.trend.window === cfg.scope) cfg.trend.window = '';
-      renderSplit();
+      // The list below offers trends only once a date is picked, so it redraws with them.
+      if (id === 'trendField' || id === 'trendBeside') renderColumns(); else renderSplit();
+      // The redraw replaces the control in use; focus goes back to it.
+      if (box && !at.isConnected) { const x = Array.from(box.querySelectorAll('input, select')).find(y => at.dataset.k ? y.dataset.k === at.dataset.k : y.value === at.value); if (x) x.focus(); }
     }));
     $('trendLinesAdd').addEventListener('click', () => trendLines(true));
     $('trendLinesOff').addEventListener('click', () => trendLines(false));
@@ -1082,7 +1172,9 @@
     fillSimple();
     // Opened from a "Not set" total: go straight to that column's Total.
     const f = p.focus && typeof p.focus === 'object' ? p.focus : null;
-    showTab(f && f.tab === 'columns' ? 'columns' : 'display');
+    let tab = '';
+    try { tab = localStorage.getItem(TAB_KEY) || ''; } catch (e) { /* storage blocked */ }
+    showTab(f && f.tab === 'columns' ? 'columns' : ['display', 'columns', 'formatting', 'style', 'rules', 'download'].includes(tab) ? tab : 'display');
     const fi = f ? cols.findIndex(c => c.key === f.col) : -1;
     if (fi >= 0) { const el = document.querySelector(`#colRows select[data-i="${fi}"][data-k="total"]`); if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } }
   }).catch(e => { $('msg').textContent = 'Could not open: ' + ((e && e.message) || e); });
