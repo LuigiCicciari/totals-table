@@ -38,7 +38,7 @@
   // How many stacked lines fit in a row of this height.
   const linesFit = (h, size) => Math.max(1, Math.floor((h - 6) / (size === 'large' ? 17 : size === 'small' ? 14 : 15)));
   // Semantic version (MAJOR.MINOR.PATCH); see CHANGELOG.md. The ?v= tags in the HTML are only for browser caches.
-  const VERSION = '1.12.1';
+  const VERSION = '1.13.0';
   const calcKey = d => d.kind === 'rank' ? '__rank:' + (d.dir || 'desc') + ':' + d.src : d.kind === 'run' || d.kind === 'pgrp' ? '__' + d.kind + ':' + d.src : '__' + d.kind + ':' + d.src + '|' + d.other;
 
   function defaults() {
@@ -1290,7 +1290,7 @@
     }
 
     unsetBtn(c) {
-      return `<button type="button" class="tp-unset" data-k="${esc(c.key)}" title="${esc('Set how ' + this.labelFor(c) + ' totals in Format → Columns & totals')}">Not set</button>`;
+      return `<button type="button" class="tp-unset" data-k="${esc(c.key)}" title="${esc('Set how ' + this.labelFor(c) + ' totals in Format → Columns')}">Not set</button>`;
     }
 
     // A share of the total only means something for a column whose total is a sum.
@@ -2050,7 +2050,7 @@
           <span class="tp-vfs"></span>
           <span class="tp-spacer"></span>
           <button class="tp-chip tp-lchip" type="button" hidden title="Your column changes are saved in this browser only">Custom layout · Reset</button>
-          <button class="tp-icon tp-lay" type="button" title="Layouts" aria-label="Layouts" aria-haspopup="dialog" hidden>${ICONS.lay}</button>
+          <button class="tp-icon tp-lay" type="button" title="Saved layouts" aria-label="Layouts" aria-haspopup="dialog" hidden>${ICONS.lay}<span class="tp-lword">Layouts</span></button>
           <button class="tp-icon tp-cols" type="button" title="Show and hide columns" aria-label="Show and hide columns" aria-haspopup="dialog">${ICONS.cols}</button>
           <button class="tp-icon tp-dl" type="button" title="Download" aria-label="Download" aria-haspopup="menu">${ICONS.dl}</button>
           <button class="tp-icon tp-gear" type="button" title="Format table" aria-label="Format table" hidden>${ICONS.gear}</button>
@@ -2181,7 +2181,7 @@
       const chip = q('.tp-lchip');
       const act = this.presets && this.activePreset();
       q('.tp-lay').hidden = !this.presets || !(this.authoring || this.cfg.allowViewerLayout);
-      q('.tp-lay').title = this.authoring ? 'Shared layouts' : 'Layouts';
+      q('.tp-lay').title = this.authoring ? 'Shared layouts' : 'Saved layouts';
       if (act) {
         chip.hidden = false;
         chip.dataset.mode = 'menu';
@@ -2658,7 +2658,7 @@
         h += '</div>';
       }
       if (!total && this.store.complete) {
-        h = `<div class="tp-empty" role="row" aria-rowindex="${base}"><div role="gridcell">${this.store.n ? 'No rows match these filters. <button type="button" data-a="clear-filters">Clear filters</button>' : this.scopeLost ? esc(this.authoring ? 'No rows to show: the field picked under Rows the numbers count (' + this.cfg.scope + ') is no longer on the sheet. Pick it again in Format → Columns & totals.' : 'No rows to show: this table\'s settings need updating by its author.') : 'No rows to show.'}</div></div>`;
+        h = `<div class="tp-empty" role="row" aria-rowindex="${base}"><div role="gridcell">${this.store.n ? 'No rows match these filters. <button type="button" data-a="clear-filters">Clear filters</button>' : this.scopeLost ? esc(this.authoring ? 'No rows to show: the field picked under Rows the numbers count (' + this.cfg.scope + ') is no longer on the sheet. Pick it again in Format → Charts and details → Two date ranges.' : 'No rows to show: this table\'s settings need updating by its author.') : 'No rows to show.'}</div></div>`;
       }
       this.rowsEl.innerHTML = h;
       const tb = this.totBottom.querySelector('.tp-trow');
@@ -3282,7 +3282,7 @@
         } else h += `<div class="tp-dcard">${this.onMix({ mixKey: mx.key }, () => this.mixTipHtml(mx.parts[i], false))}</div>`;
       }
       if (tl) h += `<div class="tp-dcard"><h3 class="tp-dh">Trends by ${esc(per)}</h3><table class="tp-dtrs">${tl.includes('data-dtr=') ? '<thead><tr><td></td><td></td><th scope="col" class="n">Latest</th><th scope="col" class="n">Change</th></tr></thead>' : ''}<tbody>${tl}</tbody></table></div>`;
-      if (!f && !by && !seen.size) h += `<p class="tp-dn">${this.authoring ? 'Nothing to show yet. Pick fields under Format → Columns & totals → Row details.' : 'No more details for this row.'}</p>`;
+      if (!f && !by && !seen.size) h += `<p class="tp-dn">${this.authoring ? 'Nothing to show yet. Pick fields under Format → Charts and details → Row details.' : 'No more details for this row.'}</p>`;
       return h;
     }
 
@@ -4204,7 +4204,7 @@
       const hasLocal = !author && !!(this.local && Object.keys(this.local).length);
       const btn = (a, label, extra) => `<button type="button" data-a="${a}"${extra || ''}>${esc(label)}</button>`;
       const item = (p, k) => btn('apply', (act === p && kind === k ? '✓ ' : '') + p.name, ` data-name="${esc(p.name)}" data-kind="${k}"`);
-      let h = '<div class="tp-menu tp-lays" role="dialog" aria-label="' + (author ? 'Shared layouts' : 'Layouts') + '"><div class="tp-ph">' + (author ? 'Shared layouts' : 'Layouts') + '</div>';
+      let h = '<div class="tp-menu tp-lays" role="dialog" aria-label="' + (author ? 'Shared layouts' : 'Layouts') + '"><div class="tp-ph">' + (author ? 'Shared layouts' : 'Saved layouts') + '</div>';
       if (author) {
         h += '<div class="tp-lnote tp-lnote-top">Saved in this workbook. Everyone who opens the dashboard can choose these from Layouts, above their own.</div>';
         L.forEach(p => { h += item(p, 'shared'); });
@@ -4218,7 +4218,7 @@
         }
         L.forEach(p => { h += item(p, 'mine'); });
       }
-      h += '<hr>';
+      h += '<hr><div class="tp-lsec">Save and change</div>';
       if (mode === 'save' || mode === 'rename') {
         const val = mode === 'rename' && own ? own.name : '';
         h += `<div class="tp-lname"><input type="text" maxlength="60" value="${esc(val)}" placeholder="Layout name" aria-label="Layout name"><button type="button" data-a="${mode}-ok">${mode === 'save' ? 'Save' : 'Rename'}</button></div>`;
@@ -4226,7 +4226,7 @@
       if (own) h += btn('update', 'Update "' + own.name + '" with the current view');
       if (act && edited) h += btn('undo', 'Undo changes to "' + act.name + '"');
       if (own && mode !== 'rename') h += btn('rename', 'Rename "' + own.name + '"…') + btn('delete', (confirmDelete ? 'Click again to delete "' : 'Delete "') + own.name + '"');
-      h += '<hr>' + btn('export', author ? 'Export shared layouts' : 'Export layouts', this.exportList().length ? '' : ' disabled') +
+      h += '<hr><div class="tp-lsec">Move to another computer or browser</div>' + btn('export', author ? 'Export shared layouts' : 'Export layouts', this.exportList().length ? '' : ' disabled') +
         btn('import', author ? 'Import into shared layouts…' : 'Import layouts…') + '<input type="file" accept=".json,application/json" hidden>';
       if (!author) {
         h += '<div class="tp-lnote">' + (this.storageOk
@@ -4380,62 +4380,59 @@
       }
       const gk = this.groupKeys().filter(k => this.view.cols.some(x => x.key === k));
       const gl = gk.indexOf(c.key);
+      const arrange = [], calculate = [], options = [];
       if (edit) {
-        items.push('-',
+        if (!c.virtual && c.isNum && !c.chart) items.push(['topn', 'Show top or bottom…'], lay.topN && lay.topN.key === c.key ? ['topn-off', 'Show all rows'] : null);
+        arrange.push(
           i > 0 ? ['first', 'Move to first'] : null, i > 0 ? ['left', 'Move left'] : null,
           i < last ? ['right', 'Move right'] : null, i < last ? ['last', 'Move to last'] : null,
-          ['hide', 'Hide column'], '-',
+          ['hide', 'Hide column'],
           ['freeze', 'Freeze up to here'], this.view.nFrozen ? ['unfreeze', 'Unfreeze columns'] : null,
           !c.isNum && gl < 0 && gk.length < MAX_LEVELS ? ['group', gk.length ? 'Add subtotal level ' + (gk.length + 1) : 'Subtotal by this column'] : null,
           gl >= 0 ? ['ungroup', gk.length > 1 ? 'Remove subtotal level ' + (gl + 1) : 'Remove subtotals'] : null,
           gl >= 0 ? ['collapse-all', 'Collapse all'] : null,
           gl >= 0 ? ['expand-all', 'Expand all'] : null,
-          gl >= 0 && this.authoring ? ['collapse-default', ((this.cfg.layout.collapseLevels || []).includes(c.key) ? '✓ ' : '') + 'Viewers start with this level collapsed'] : null, '-',
-          ['rename', 'Rename…'], (this.authoring ? lay.labels && lay.labels[c.key] : this.local && this.local.labels && this.local.labels[c.key]) ? ['unrename', 'Reset name'] : null);
-        // Shares only make sense for columns that add up, so ratio columns don't offer it.
+          gl >= 0 && this.authoring ? ['collapse-default', ((this.cfg.layout.collapseLevels || []).includes(c.key) ? '✓ ' : '') + 'Viewers start with this level collapsed'] : null);
+        options.push(['rename', 'Rename…'], (this.authoring ? lay.labels && lay.labels[c.key] : this.local && this.local.labels && this.local.labels[c.key]) ? ['unrename', 'Reset name'] : null);
         // Viewers can hide formatting they find distracting; it's saved with their layout.
         if (this.cfg.cf[c.key] && this.cfg.cf[c.key].type) {
           const off = (lay.cfOff || []).includes(c.key);
-          items.push('-', [off ? 'cf-show' : 'cf-hide', off ? 'Show formatting' : 'Hide formatting']);
+          options.push([off ? 'cf-show' : 'cf-hide', off ? 'Show formatting' : 'Hide formatting']);
         }
         if (this.authoring && !c.virtual) {
           const cur = this.cfg.colGroups[c.key];
-          items.push('-', ...this.groupNames().filter(n => n !== cur).slice(0, 8).map(n => ['g-add:' + n, 'Add to group "' + n + '"']),
+          arrange.push(...this.groupNames().filter(n => n !== cur).slice(0, 8).map(n => ['g-add:' + n, 'Add to group "' + n + '"']),
             ['g-new', 'New group…'], cur ? ['g-out', 'Remove from group "' + cur + '"'] : null);
         }
         const hasPct = (lay.pct || []).includes(c.key);
         const pctLine = this.stackHostOf('__pct:' + c.key) === c.key;
-        if (c.virtual) items.push('-', ['calc-remove', c.vkind === 'pct' ? 'Remove % of total column' : 'Remove this column']);
+        if (c.virtual) calculate.push(['calc-remove', c.vkind === 'pct' ? 'Remove % of total column' : 'Remove this column']);
         else if (c.isNum && !c.chart) {
           // Shares and running totals only make sense for columns that add up; ranks and comparisons work for any number.
           const calc = lay.calc || [];
           const has = d => calc.some(x => calcKey(x) === calcKey(d));
           const sums = c.total && c.total.type === 'sum';
-          items.push('-',
+          calculate.push(
             pctLine ? null : hasPct || sums ? [hasPct ? 'pct-remove' : 'pct-add', hasPct ? 'Remove % of total column' : 'Add % of total column'] : null,
             sums && gk.length && !has({ kind: 'pgrp', src: c.key }) ? ['pgrp', 'Add % of group column'] : null,
             !has({ kind: 'rank', src: c.key, dir: 'desc' }) ? ['rank-desc', 'Add rank (largest = 1)'] : null,
             !has({ kind: 'rank', src: c.key, dir: 'asc' }) ? ['rank-asc', 'Add rank (smallest = 1)'] : null,
             sums && !has({ kind: 'run', src: c.key }) ? ['run', 'Add running total'] : null,
             ['compare', 'Compare with another column…'],
-            this.cfg.viewerWeights ? '-' : null,
             this.cfg.viewerWeights ? ['weight', 'Total as weighted average…'] : null,
-            this.weightFor(c) ? ['weight-off', 'Use the normal total'] : null,
-            '-', ['topn', 'Show top or bottom…'],
-            lay.topN && lay.topN.key === c.key ? ['topn-off', 'Show all rows'] : null);
+            this.weightFor(c) ? ['weight-off', 'Use the normal total'] : null);
         }
       }
-      items.push('-', ['stats', 'Column stats…']);
-      const infos = [];
-      if (this.hasTotal(c) && c.total) infos.push(['info', 'Total: ' + (c.total.problem && !this.authoring ? 'not available' : c.total.text + (c.total.problem ? ' (' + c.total.problem + ')' : '')), true]);
+      calculate.push(['stats', 'Column stats…']);
+      if (this.hasTotal(c) && c.total) options.push(['info', 'Total: ' + (c.total.problem && !this.authoring ? 'not available' : c.total.text + (c.total.problem ? ' (' + c.total.problem + ')' : '')), true]);
       const cfText = this.cfDescribe(c).trim();
-      if (cfText) infos.push(['info', cfText, true]);
+      if (cfText) options.push(['info', cfText, true]);
       // Field and parameter names are how the dashboard is built; only authors see them.
-      if (this.authoring && !c.virtual && c.label !== c.name) infos.push(['info', 'Field: ' + c.name, true]);
-      if (infos.length) items.push('-', ...infos);
-      if (this.authoring) items.push(['format', 'Format table…']);
-      const html = '<div class="tp-menu" role="menu">' + items.filter(Boolean).map(it => it === '-' ? '<hr>' :
-        `<button type="button" role="menuitem" data-a="${esc(it[0])}"${it[2] ? ' disabled' : ''}>${esc(it[1])}</button>`).join('') + '</div>';
+      if (this.authoring && !c.virtual && c.label !== c.name) options.push(['info', 'Field: ' + c.name, true]);
+      if (this.authoring) options.push(['format', 'Format table…']);
+      const html = '<div class="tp-menu" role="menu">' + [['Sort', items], ['Arrange', arrange], ['Calculate', calculate], ['Column options', options]].map(([name, list]) => [name, list.filter(Boolean)]).filter(x => x[1].length).map(([name, list]) =>
+        `<div class="tp-mgrp" role="group" aria-label="${name}"><div class="tp-msec" aria-hidden="true">${name}</div>` + list.map(it =>
+          `<button type="button" role="menuitem" data-a="${esc(it[0])}"${it[2] ? ' disabled' : ''}>${esc(it[1])}</button>`).join('') + '</div>').join('') + '</div>';
       this.openPop(anchor, html, pop => pop.addEventListener('click', e => {
         const b = e.target.closest('button[data-a]');
         if (!b) return;
@@ -4782,6 +4779,9 @@
       return tableau.extensions.ui.displayDialogAsync(url, payload, { width: 1100, height: 760 })
         .then(() => { this.loadConfig(); this.refresh(); })
         .catch(err => {
+          // Closed with the X: anything applied before that is already saved.
+          this.loadConfig();
+          this.refresh();
           if (!(tableau.ErrorCodes && err.errorCode === tableau.ErrorCodes.DialogClosedByUser)) this.flash(err.message);
         });
     }

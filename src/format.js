@@ -4,60 +4,98 @@
 
   const R = window.TPRules;
   const $ = id => document.getElementById(id);
+  let applied = false, cur = 0, moreOpen = false;
   let cfg, cols, params, sheet, legacyAtOpen = false, splitShown = false, savedSort = null, srcValues = {}, splitInfo = null, tpsPalettes = [];
   const MIX_PALETTE = ['#4e79a7', '#f28e2b', '#e15759', '#76b7b2', '#59a14f', '#edc948', '#b07aa1', '#ff9da7', '#9c755f', '#bab0ac'];
-  const TAB_KEY = 'totals-table-format-tab';
+  const TAB_KEY = 'totals-table-format-section';
   const HEX = /^#[0-9a-f]{6}$/i;
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
+  const TABS = ['columns', 'layout', 'charts', 'viewers', 'appearance'];
+
   function showTab(name) {
-    document.querySelectorAll('[role="tab"]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
-    document.querySelectorAll('[role="tabpanel"]').forEach(p => { p.hidden = p.id !== 'tab-' + name; });
+    document.querySelectorAll('nav [data-tab]').forEach(t => t.setAttribute('aria-current', String(t.dataset.tab === name)));
+    document.querySelectorAll('main > section').forEach(p => { p.hidden = p.id !== 'tab-' + name; });
     document.querySelector('main').scrollTop = 0;
-    // The next time Format opens in this browser it starts on this tab.
+    // The next time Format opens in this browser it starts on this section.
     try { localStorage.setItem(TAB_KEY, name); } catch (e) { /* storage blocked */ }
+    // Only the section on screen is read back, so a column's settings and the shared ones never overwrite each other.
+    splitShown = styleShown = false;
     if (name === 'columns') renderColumns();
-    if (name === 'rules') renderRules();
-    if (name === 'formatting') renderFormatting();
-    if (name === 'style') renderStyle();
+    if (name === 'layout') { renderRules(); renderLegacy(); }
+    if (name === 'charts') { renderSplit(); renderColors(); }
+    if (name === 'appearance') renderStyle();
+    status();
+  }
+
+  // What each group of settings is set to, shown beside its heading.
+  function status() {
+    const D = TPDefaults(), txt = id => $(id).options[$(id).selectedIndex].text;
+    const same = (a, b, keys) => keys.every(k => String(a[k] == null ? '' : a[k]).toLowerCase() === String(b[k] == null ? '' : b[k]).toLowerCase());
+    const put = (id, t, on) => { const e = $('st-' + id); e.textContent = t; e.classList.toggle('on', !!on); };
+    const set = (id, plain) => put(id, plain ? 'Default' : 'Changed', !plain);
+    const t = cfg.totals, tr = cfg.trend, st = cfg.style, cc = cfg.chartColors, n = cfg.rules && cfg.rules.doc ? cfg.rules.doc.rules.length : 0;
+    put('totals', t.show ? 'On, at the ' + t.location : 'Off', t.show);
+    set('sub', t.subtotals !== 'below' && !t.skipSingle);
+    if (cfg.layout.freeze === 'auto') set('freeze', true); else put('freeze', txt('freeze'), true);
+    put('none', cfg.autoHideNone ? 'Hidden' : 'Shown', cfg.autoHideNone);
+    set('null', same(cfg.nullText, D.nullText, ['string', 'number', 'date']));
+    put('last', cfg.lastRows.values || 'Off', cfg.lastRows.values);
+    put('rules', n ? n + (n === 1 ? ' rule' : ' rules') : 'None', n);
+    put('legacy', cfg.totalsDefaults === 'safe' ? 'On' : 'Off', cfg.totalsDefaults === 'safe');
+    const nums = cols.filter(c => c.isNum), withTrend = nums.filter(c => hasTrend(c)).length;
+    put('trend', tr.field ? 'On: ' + withTrend + ' of ' + nums.length + (nums.length === 1 ? ' number' : ' numbers') : 'Off', tr.field);
+    set('tmore', tr.chart !== 'cols' && !tr.empty && !tr.scale && !tr.change && !tr.sortBy);
+    put('details', cfg.details.on ? 'On' + (cfg.details.by ? ', by ' + nameOf(cfg.details.by) : '') : 'Off', cfg.details.on);
+    put('split', cfg.split.field ? 'On: ' + nameOf(cfg.split.field) : 'Off', cfg.split.field);
+    put('two', cfg.scope || tr.window ? 'On' : 'Off', cfg.scope || tr.window);
+    put('filters', [cfg.showFilters ? 'Filter row' : '', cfg.showSearch ? 'Search' : ''].filter(Boolean).join(', ') || 'Off', cfg.showFilters || cfg.showSearch);
+    put('perm', cfg.allowViewerLayout ? 'On' : 'Off', cfg.allowViewerLayout);
+    put('tip', cfg.showTooltips ? 'On' : 'Off', cfg.showTooltips);
+    put('dl', { excel: 'Excel only', csv: 'CSV only', both: 'Excel and CSV' }[cfg.export.formats] || '', true);
+    set('text', same(st, D.style, ['size', 'density', 'text', 'lines', 'banding', 'neg', 'accent']));
+    set('head', same(st, D.style, ['headBg', 'headText', 'headBold', 'headWrap']));
+    set('tot', same(st, D.style, ['totBg', 'totBold', 'subBg', 'subBold']));
+    set('cc', !cc.colors.length && !Object.keys(cc.pins).length);
+  }
+
+  // Redraws part of the window and puts focus back on the same control if the redraw replaced it.
+  function keepFocus(draw) {
+    const sig = e => e.id || e.tagName + JSON.stringify(Object.assign({}, e.dataset)) + (e.type === 'checkbox' && e.value !== 'on' ? e.value : '');
+    const at = document.activeElement, was = at && at !== document.body ? sig(at) : '';
+    draw();
+    if (!was || at.isConnected) return;
+    const x = Array.from(document.querySelectorAll('main button, main input, main select, main summary')).find(e => sig(e) === was) || (at.dataset.n != null && document.querySelector('#cfRows [data-k="tvAdd"]'));
+    if (x) x.focus({ preventScroll: true });
   }
 
   // ---------- display + download ----------
 
   // Settings that only work with another one on are greyed out (their values are kept) while it's off.
   function dimDependents() {
-    for (const [id, parent] of [['filterMode', 'showFilters'], ['filterLists', 'showFilters'], ['viewerWeights', 'allowViewerLayout']]) {
-      const off = !$(parent).checked;
+    for (const [id, parent] of [['filterMode', 'showFilters'], ['viewerWeights', 'allowViewerLayout']]) {
+      const off = parent === 'showFilters' ? !$(parent).value : !$(parent).checked;
       $(id).disabled = off;
       $(id).closest('label').classList.toggle('dim', off);
     }
-    // Date levels are for the filter row's date ranges.
-    const noRow = !$('showFilters').checked;
-    $('dateLevelBox').classList.toggle('dim', noRow);
-    $('dateLevels').querySelectorAll('select').forEach(x => { x.disabled = noRow; });
   }
 
-  // One picker per date field on the sheet. Levels its dates don't fit can't be picked, unless already saved.
+  // The level of a date column for the filter row's date ranges. Levels its dates don't fit can't be picked, unless already saved.
   const LEVEL_TEXT = { exact: 'Exact dates', week: 'Week', month: 'Month', quarter: 'Quarter', year: 'Year' };
-  function renderDateLevels() {
-    const info = (splitInfo && splitInfo.dateLevels) || {};
-    const keys = Object.keys(info);
-    $('dateLevelBox').hidden = !keys.length;
-    $('dateLevels').innerHTML = keys.map((k, i) => {
-      const d = info[k], set = (cfg.dateLevels || {})[k] || '';
-      const opt = u => { const fits = u === 'exact' || d.fits.includes(u); return `<option value="${u}"${u === set ? ' selected' : ''}${fits || u === set ? '' : ' disabled'}>${LEVEL_TEXT[u]}${fits ? '' : ' (dates don\'t fit)'}</option>`; };
-      const warn = set && set !== 'exact' && !d.fits.includes(set) ? ` <span class="small lvlwarn">Its dates don't all fit ${LEVEL_TEXT[set].toLowerCase()}s right now, so they match exactly.</span>` : '';
-      const shown = (cols.find(c => c.key === k) || {}).shown;
-      return `<label class="field">${esc(nameOf(k) + (shown ? ' (now showing ' + shown + ')' : ''))} <select data-k="${esc(k)}" id="dateLevel${i}"><option value="">Automatic (${d.auto ? LEVEL_TEXT[d.auto].toLowerCase() : 'exact dates'})</option>${['exact', 'week', 'month', 'quarter', 'year'].map(opt).join('')}</select>${warn}</label>`;
-    }).join('');
+  function levelHtml(c) {
+    const d = splitInfo && splitInfo.dateLevels && splitInfo.dateLevels[c.key];
+    if (!d) return '';
+    const set = (cfg.dateLevels || {})[c.key] || '';
+    const opt = u => { const fits = u === 'exact' || d.fits.includes(u); return `<option value="${u}"${u === set ? ' selected' : ''}${fits || u === set ? '' : ' disabled'}>${LEVEL_TEXT[u]}${fits ? '' : ' (dates don\'t fit)'}</option>`; };
+    const warn = set && set !== 'exact' && !d.fits.includes(set) ? ` <span class="small lvlwarn">Its dates don't all fit ${LEVEL_TEXT[set].toLowerCase()}s right now, so they match exactly.</span>` : '';
+    return `<label class="field">Date level for filters <select data-h="lvl" data-k="${esc(c.key)}"><option value="">Automatic (${d.auto ? LEVEL_TEXT[d.auto].toLowerCase() : 'exact dates'})</option>${['exact', 'week', 'month', 'quarter', 'year'].map(opt).join('')}</select>${warn}</label>` +
+      `<p class="muted small">${cfg.showFilters ? '' : 'Used once the filter row is on (Viewers). '}A week, month, quarter or year shows when any of its days is in the range, with the whole period's numbers. Set the level for a date that comes from a calculation, such as a week start date. For a column a parameter switches between dates, the level applies whenever its dates fit it; otherwise they match exactly.</p>`;
   }
 
   function fillSimple() {
-    $('showFilters').checked = cfg.showFilters;
+    $('showFilters').value = cfg.showFilters ? (cfg.filterLists ? 'list' : 'type') : '';
     $('filterMode').value = cfg.filterMode;
-    $('filterLists').checked = !!cfg.filterLists;
-    renderDateLevels();
     dimDependents();
     $('showSearch').checked = cfg.showSearch;
     $('showTooltips').checked = cfg.showTooltips;
@@ -79,7 +117,7 @@
     $('nullString').value = cfg.nullText.string;
     $('nullNumber').value = cfg.nullText.number;
     $('nullDate').value = cfg.nullText.date;
-    document.querySelectorAll('input[name="formats"]').forEach(r => { r.checked = r.value === cfg.export.formats; });
+    $('formats').value = cfg.export.formats;
     $('excelTotals').checked = cfg.export.excelTotals;
     $('subtotals').checked = cfg.export.subtotals;
     $('infoSheet').checked = !!cfg.export.infoSheet;
@@ -90,11 +128,10 @@
   function readSimple() {
     readStyle();
     readSplit();
-    cfg.showFilters = $('showFilters').checked;
+    // While the filter row is off, whether it had value lists is kept.
+    cfg.showFilters = !!$('showFilters').value;
+    if (cfg.showFilters) cfg.filterLists = $('showFilters').value === 'list';
     cfg.filterMode = $('filterMode').value;
-    cfg.filterLists = $('filterLists').checked;
-    cfg.dateLevels = {};
-    $('dateLevels').querySelectorAll('select').forEach(s => { if (s.value) cfg.dateLevels[s.dataset.k] = s.value; });
     cfg.showSearch = $('showSearch').checked;
     cfg.showTooltips = $('showTooltips').checked;
     cfg.allowViewerLayout = $('allowViewerLayout').checked;
@@ -105,9 +142,8 @@
     cfg.autoHideNone = $('autoHideNone').checked;
     cfg.lastRows = { values: $('lastValues').value.trim(), always: $('lastAlways').checked };
     cfg.nullText = { string: $('nullString').value, number: $('nullNumber').value, date: $('nullDate').value };
-    const f = document.querySelector('input[name="formats"]:checked');
     cfg.export = {
-      formats: f ? f.value : 'excel',
+      formats: $('formats').value || 'excel',
       excelTotals: $('excelTotals').checked,
       subtotals: $('subtotals').checked,
       infoSheet: $('infoSheet').checked,
@@ -181,7 +217,7 @@
     $('splitSortBy').innerHTML = '<option value="">The largest value overall</option>' + vals.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('') + (keep ? `<option value="${esc(keep)}">${esc(keep)} (saved)</option>` : '');
     $('splitSortBy').value = vals.includes(sp.sortBy) || (keep && sp.sortBy === keep) ? sp.sortBy : '';
     const on = !!$('splitField').value;
-    ['splitChart', 'splitMeasure', 'splitSortBy'].forEach(id => { $(id).disabled = !on; });
+    $('splitBody').hidden = !on;
     $('splitNote').textContent = on ? splitNotes($('splitField').value, vals).join(' ') : '';
     renderScope();
     renderTrend();
@@ -211,7 +247,7 @@
   // Which numbers go blank once rows combine, and what to do about it.
   function blankNote() {
     const bad = cols.filter(c => c.isNum && !rollType(c)).map(pickName);
-    return bad.length ? 'On rows that combine, ' + bad.join(', ') + (bad.length > 1 ? ' go' : ' goes') + ' blank, because averages, counts and numbers with no total set can\'t be combined. If one is a ratio, set its Total to Ratio (A ÷ B) in the list below.' : '';
+    return bad.length ? 'On rows that combine, ' + bad.join(', ') + (bad.length > 1 ? ' go' : ' goes') + ' blank, because averages, counts and numbers with no total set can\'t be combined. If one is a ratio, set its Total to Ratio (A ÷ B) under Columns.' : '';
   }
 
   // Fields that can mark rows: text fields with at most three values (True/False, Current/blank), other than the split
@@ -239,13 +275,16 @@
     $('trendField').value = dates.some(c => c.key === tr.field) ? tr.field : '';
     keepGone('trendField', tr.field);
     $('trendChart').value = tr.chart === 'cols' ? 'cols' : 'line';
-    const nums = trendFits();
-    // A trend column saved without a number shows the one the table uses: the first Sum, else the first ratio.
-    const first = (nums.find(c => rollType(c) === 'sum') || nums[0] || {}).key;
-    const picked = new Set(tr.columns.map(k => k || first));
+    const on = !!$('trendField').value;
+    const nums = trendFits(), picked = trendPicked();
     const gone = tr.columns.filter(k => k && !nums.some(c => c.key === k));
-    $('trendCols').innerHTML = nums.length || gone.length ? nums.map(c => `<label><input type="checkbox" value="${esc(c.key)}"${picked.has(c.key) ? ' checked' : ''}> ${esc(pickName(c))}</label>`).join('') +
-      gone.map(k => `<label><input type="checkbox" value="${esc(k)}" checked> ${esc(nameOf(k))} (${cols.some(c => c.key === k) ? 'needs a Sum or Ratio total' : 'not on the sheet'})</label>`).join('') : '<span class="muted small">No number on the sheet totals as a Sum or a ratio.</span>';
+    const box = (k, name, checked) => `<input type="checkbox" class="tcol" value="${esc(k)}"${checked ? ' checked' : ''} aria-label="Trend column for ${esc(name)}">`;
+    $('trendCols').innerHTML = nums.map(c => {
+      const have = linesOf(c.key), has = have.includes('__tline:' + c.key), host = hostOf(c.key), name = pickName(c);
+      const why = has ? '' : host ? 'shown under ' + pickName(cols.find(x => x.key === host)) : have.length >= 2 ? 'both lines are in use' : '';
+      return `<tr><td>${esc(name)}</td><td><input type="checkbox" data-tl="${esc(c.key)}"${has ? ' checked' : ''}${why ? ' disabled' : ''} aria-label="Trend line under ${esc(name)}"> <span class="muted small">${esc(why)}</span></td><td>${box(c.key, name, picked.includes(c.key))}</td><td>${toneHtml(c, true)}</td></tr>`;
+    }).join('') + gone.map(k => `<tr><td>${esc(nameOf(k))} <span class="muted small">(${cols.some(c => c.key === k) ? 'needs a Sum or Ratio total' : 'not on the sheet'})</span></td><td></td><td>${box(k, nameOf(k), true)}</td><td></td></tr>`).join('') ||
+      '<tr><td colspan="4" class="muted small">No number on the sheet totals as a Sum or a ratio.</td></tr>';
     const flags = flagFields().filter(c => c.key !== cfg.scope);
     $('trendWindow').innerHTML = '<option value="">All rows on the sheet</option>' + flags.map(c => `<option value="${esc(c.key)}">Rows where ${esc(c.name)} is True or Current</option>`).join('');
     $('trendWindow').value = flags.some(c => c.key === tr.window) ? tr.window : '';
@@ -253,16 +292,29 @@
     $('trendSortBy').value = tr.sortBy === 'change' ? 'change' : '';
     $('trendScale').value = tr.scale === 'shared' ? 'shared' : '';
     $('trendEmpty').value = tr.empty === 'zero' ? 'zero' : '';
-    const on = !!$('trendField').value;
-    ['trendChart', 'trendWindow', 'trendSortBy', 'trendScale', 'trendEmpty', 'trendLinesAdd', 'trendLinesOff'].forEach(id => { $(id).disabled = !on; });
-    $('trendCols').querySelectorAll('input').forEach(x => { x.disabled = !on; });
+    $('trendBody').hidden = !on;
     $('trendBeside').checked = !!tr.beside;
     $('trendChange').value = tr.change === 'step' ? 'step' : '';
-    ['trendBeside', 'trendChange'].forEach(id => { $(id).disabled = !on; });
-    // Numbers that show a change say which direction is good; without a choice the arrow has no color.
-    const chg = nums.filter(c => ((cfg.columnTypes[c.key] || {}).lines || []).some(l => l.field === '__tchg:' + c.key || (tr.beside && l.field === '__tline:' + c.key)));
-    $('trendTones').innerHTML = (chg.length ? '<span class="field">Which direction is good?</span>' : '') + chg.map(c => `<label class="field">${esc(pickName(c))} <select data-k="${esc(c.key)}"${on ? '' : ' disabled'}><option value="">No color</option><option value="up"${tr.tone[c.key] === 'up' ? ' selected' : ''}>Up is good</option><option value="down"${tr.tone[c.key] === 'down' ? ' selected' : ''}>Down is good</option></select></label>`).join('');
     $('trendNote').textContent = on ? trendNotes($('trendField').value).join(' ') : (splitInfo && !(splitInfo.dateKeys || []).length ? 'No date field is on the sheet yet.' : '');
+  }
+
+  const linesOf = key => ((cfg.columnTypes[key] || {}).lines || []).map(l => l.field);
+
+  // A trend column saved without a number shows the one the table uses: the first Sum, else the first ratio.
+  function trendPicked() {
+    const nums = trendFits();
+    const first = (nums.find(c => rollType(c) === 'sum') || nums[0] || {}).key;
+    return cfg.trend.columns.map(k => k || first).filter(Boolean);
+  }
+
+  function hasTrend(c) {
+    return !!cfg.trend.field && (linesOf(c.key).includes('__tline:' + c.key) || trendPicked().includes(c.key));
+  }
+
+  // Which direction is good colors the change's arrow, so it waits, dimmed, until the number shows a change.
+  function toneHtml(c, short) {
+    const l = linesOf(c.key), on = l.includes('__tchg:' + c.key) || (!!cfg.trend.beside && l.includes('__tline:' + c.key)), v = cfg.trend.tone[c.key] || '';
+    return `<select data-h="tone" data-k="${esc(c.key)}"${on ? '' : ' disabled'} aria-label="Good direction for ${esc(pickName(c))}"><option value="">None (no color)</option><option value="up"${v === 'up' ? ' selected' : ''}>Up is good</option><option value="down"${v === 'down' ? ' selected' : ''}>Down is good</option></select>` + (on || short ? '' : ' <span class="muted small">used once it shows a change</span>');
   }
 
   // Row details: any field can go in the panel, except one that already has another job.
@@ -272,14 +324,15 @@
     const can = cols.filter(c => !busy.includes(c.key) || d.fields.includes(c.key));
     const gone = d.fields.filter(k => !cols.some(c => c.key === k));
     $('detailsOn').checked = d.on;
-    $('detailFields').innerHTML = can.map(c => `<label><input type="checkbox" value="${esc(c.key)}"${d.fields.includes(c.key) ? ' checked' : ''}${d.on ? '' : ' disabled'}> ${esc(pickName(c))}</label>`).join('') +
-      gone.map(k => `<label><input type="checkbox" value="${esc(k)}" checked${d.on ? '' : ' disabled'}> ${esc(nameOf(k))} (not on the sheet)</label>`).join('');
+    $('detailFields').innerHTML = can.map(c => `<label><input type="checkbox" value="${esc(c.key)}"${d.fields.includes(c.key) ? ' checked' : ''}> ${esc(pickName(c))}</label>`).join('') +
+      gone.map(k => `<label><input type="checkbox" value="${esc(k)}" checked> ${esc(nameOf(k))} (not on the sheet)</label>`).join('');
     const by = cols.filter(c => !c.isNum && c.key !== cfg.scope && c.key !== cfg.trend.window);
     $('detailBy').innerHTML = '<option value="">None</option>' + by.map(c => `<option value="${esc(c.key)}">${esc(c.name)}</option>`).join('');
     $('detailBy').value = by.some(c => c.key === d.by) ? d.by : '';
     keepGone('detailBy', d.by);
-    $('detailBy').disabled = !d.on;
+    $('detailBody').hidden = !d.on;
     $('detailNote').textContent = d.on ? detailNotes(can).join(' ') : '';
+    $('detailNote').classList.toggle('warnbox', d.on && d.fields.concat(d.by).some(k => cols.some(c => c.key === k)));
   }
 
   // What picking these fields does to the rest of the table.
@@ -287,6 +340,7 @@
     const d = cfg.details, out = [], names = a => a.map(k => nameOf(k)).join(', ');
     const gone = d.fields.concat(d.by).filter((k, n, a) => k && a.indexOf(k) === n && cols.some(c => c.key === k));
     const text = gone.filter(k => cols.some(c => c.key === k && !c.isNum));
+    if (gone.length) out.push('This changes the table: ' + names(d.fields.length ? gone : [d.by]) + (gone.length > 1 ? ' leave it and show' : ' leaves it and shows') + ' in the panel.');
     if (text.length) out.push('Rows that differ only by ' + names(text) + ' combine into one.');
     if (text.length && blankNote()) out.push(blankNote());
     if (text.length && !can.some(c => !c.isNum && !gone.includes(c.key))) out.push('No text field is left in the table, so every row combines into one. Keep at least one out of the details.');
@@ -324,8 +378,8 @@
       n++;
     }
     const most = Math.max(1, ...Object.values(cfg.columnTypes).map(t => t.lines.length + 1));
-    renderColumns();
-    // Said after the columns redraw, which rewrites the trend notes.
+    renderSplit();
+    // Said after the redraw, which rewrites the trend notes.
     $('trendNote').textContent = (add ? (n ? 'Added a trend line under ' + n + (n === 1 ? ' column. ' : ' columns. ') + ensureHeight(most) : 'Nothing added.') + (skipped.length ? ' Skipped ' + skipped.join(', ') + ', which already ' + (skipped.length === 1 ? 'has' : 'have') + ' two lines.' : '')
       : n ? 'Removed ' + n + (n === 1 ? ' trend line.' : ' trend lines.') : 'No trend lines to remove.');
   }
@@ -364,7 +418,7 @@
     // Past 60 values there are no names to match pins against, so count the palette's colors for that many values.
     const distinct = new Set(colorsFor(vals.length ? vals : Array.from({ length: nv }, (_, i) => '\u0000' + i))).size;
     if (nv >= 7) out.push('Charts like this read best with about 6 values or fewer. With more, consider grouping the smaller values into Other in Tableau, with a group or a calculated field.');
-    if (nv > distinct) out.push('This split has ' + nv + ' values but only ' + distinct + ' distinct colors, so colors repeat in both chart styles. Consider fewer values, or add colors under Style → Chart colors.');
+    if (nv > distinct) out.push('This split has ' + nv + ' values but only ' + distinct + ' distinct colors, so colors repeat in both chart styles. Consider fewer values, or add colors under Table appearance → Chart colors.');
     return out;
   }
 
@@ -383,10 +437,10 @@
     if (!splitShown) return;
     cfg.split = { field: $('splitField').value, chart: $('splitChart').value === 'bar' ? 'bar' : 'pie', measure: $('splitMeasure').value, sortBy: $('splitSortBy').value, scale: '' };
     cfg.scope = $('scopeField').value;
-    cfg.trend = { field: $('trendField').value, columns: Array.from($('trendCols').querySelectorAll('input:checked')).map(x => x.value), window: $('trendWindow').value, chart: $('trendChart').value === 'cols' ? 'cols' : 'line',
+    cfg.trend = { field: $('trendField').value, columns: Array.from($('trendCols').querySelectorAll('.tcol:checked')).map(x => x.value), window: $('trendWindow').value, chart: $('trendChart').value === 'cols' ? 'cols' : 'line',
       sortBy: $('trendSortBy').value === 'change' ? 'change' : '', scale: $('trendScale').value === 'shared' ? 'shared' : '', empty: $('trendEmpty').value === 'zero' ? 'zero' : '',
       change: $('trendChange').value === 'step' ? 'step' : '', beside: $('trendBeside').checked, tone: Object.assign(Object.create(null), cfg.trend.tone) };
-    $('trendTones').querySelectorAll('select').forEach(x => { if (x.value) cfg.trend.tone[x.dataset.k] = x.value; else delete cfg.trend.tone[x.dataset.k]; });
+    $('trendCols').querySelectorAll('select').forEach(x => { if (x.value) cfg.trend.tone[x.dataset.k] = x.value; else delete cfg.trend.tone[x.dataset.k]; });
     // A picked field that isn't listed (off the sheet for now, or doing another job) stays saved.
     const listed = new Set(Array.from($('detailFields').querySelectorAll('input')).map(x => x.value));
     const by = $('detailBy').value;
@@ -416,7 +470,7 @@
     $('ccTrendNote').textContent = cc.trend ? 'Trends use their own color.' : 'Trends use the first chart color.';
     const vals = srcValues[cfg.split.field] || [];
     $('ccPinTable').hidden = !vals.length;
-    if (!vals.length) { $('ccNote').textContent = cfg.split.field ? '' : 'Pick a field under Columns & totals → Split rows by to pin colors to its values.'; return; }
+    if (!vals.length) { $('ccNote').textContent = cfg.split.field ? '' : 'Pick a field under Charts and details → Split rows into a chart to pin colors to its values.'; return; }
     const assigned = colorsFor(vals);
     const distinct = new Set(assigned).size;
     $('ccNote').textContent = vals.length > distinct ? vals.length + ' values but only ' + distinct + ' distinct colors, so colors repeat in both chart styles.' : '';
@@ -468,47 +522,114 @@
     });
   }
 
-  function renderColumns() {
-    renderSplit();
-    // Without parameters in the workbook, the two parameter settings have nothing to offer, so their columns go.
-    document.querySelectorAll('#tab-columns .pcol').forEach(th => { th.hidden = !params.length; });
-    $('noParams').hidden = !!params.length;
-    // Tables set up before 1.8.1 keep summing unknown columns until the author opts in; the choice stays visible once made.
+  // Tables set up before 1.8.1 keep summing unknown columns until the author opts in; the choice stays visible once made.
+  function renderLegacy() {
     $('legacyTotals').hidden = !(cfg.totalsDefaults === 'legacy' || legacyAtOpen);
     $('safeTotals').checked = cfg.totalsDefaults === 'safe';
-    const hidden = new Set(cfg.layout.hidden || []);
-    const labels = cfg.layout.labels || {};
-    $('colRows').innerHTML = cols.map((c, i) => {
-      const link = cfg.headerLinks[c.key];
-      const linkSel = link === undefined ? '__auto__' : link === '' ? '__none__' : link;
-      const picked = Object.keys(cfg.headerLinks).map(k => { const d = cols.find(x => x.key === k); return d ? [d.name, cfg.headerLinks[k]] : null; }).filter(Boolean);
-      const autoParam = R.matchParam(c.name, params, picked);
-      const o = cfg.totalOverrides[c.key] || { type: 'auto' };
-      // "Auto" that resolves to nothing reads as "Not set", matching the totals row.
-      const autoLabel = c.isNum && R.resolveTotal(c, cols, rulesDoc(), cfg.totalOverrides[c.key], cfg.totalsDefaults).unset ? 'Not set' : 'Auto';
-      const totalCell = c.isNum
-        ? `<select data-i="${i}" data-k="total" aria-label="Total for ${esc(c.name)}">${R.TOTAL_TYPES.map(t => `<option value="${t}"${o.type === t ? ' selected' : ''}>${{ auto: autoLabel, sum: 'Sum', avg: 'Average of rows (unweighted)', min: 'Minimum', max: 'Maximum', median: 'Median', count: 'Count', countd: 'Distinct count', ratio: 'Ratio (A ÷ B)', none: 'None' }[t]}</option>`).join('')}</select>` +
-          (o.type === 'ratio' ? `<div class="ratio"><select data-i="${i}" data-k="numKey" aria-label="Numerator">${numOptions(o.numKey)}</select> ÷ <select data-i="${i}" data-k="denKey" aria-label="Denominator">${numOptions(o.denKey)}</select> × <input type="text" data-i="${i}" data-k="multiplier" value="${esc(o.multiplier || 1)}" aria-label="Multiplier"></div>` : '')
-        : `<select data-i="${i}" data-k="total" aria-label="Total for ${esc(c.name)}">${['auto', 'count', 'countd'].map(t => `<option value="${t}"${o.type === t ? ' selected' : ''}>${{ auto: 'Auto', count: 'Count', countd: 'Distinct count' }[t]}</option>`).join('')}</select>`;
-      const totalBlock = totalCell + `<div class="resolves" id="res-${i}">${resolvesHtml(c)}</div>`;
-      return `<tr>
-        <td class="name" title="${esc(c.key)}">${esc(c.name)}</td>
-        <td><input type="text" data-i="${i}" data-k="label" value="${esc(labels[c.key] || '')}" placeholder="${esc(autoParam ? 'Parameter value' : c.name)}" aria-label="Header for ${esc(c.name)}">` +
-          `<input type="text" class="desc" data-i="${i}" data-k="desc" maxlength="300" value="${esc(cfg.descriptions[c.key] || '')}" placeholder="Description (optional)" aria-label="Description for ${esc(c.name)}">` +
-          stackCell(c, i) +
-          (!c.isNum ? `<label class="reprow"><input type="checkbox" data-i="${i}" data-k="hideRep"${cfg.hideRepeats[c.key] ? ' checked' : ''}> Show repeated values once</label>` : '') + `</td>
-        <td><input type="text" class="grp" data-i="${i}" data-k="group" list="groupList" value="${esc(cfg.colGroups[c.key] || '')}" placeholder="None" aria-label="Group for ${esc(c.name)}"></td>
-        ${!params.length ? '' : `<td><select data-i="${i}" data-k="link" aria-label="Header from parameter for ${esc(c.name)}">
+  }
+
+  const TOTAL_WORD = { sum: 'Sum', avg: 'Average', min: 'Minimum', max: 'Maximum', median: 'Median', count: 'Count', countd: 'Distinct count', ratio: 'Ratio', wavg: 'Weighted average', none: 'No total' };
+  const CF_WORD = { threshold: 'Thresholds', scale: 'Color scale', bars: 'Data bars', dups: 'Duplicates', values: 'Colors by value' };
+  const titleOf = c => (cfg.layout.labels || {})[c.key] || pickName(c);
+
+  // One line on what a column is and how it's set up, for the list.
+  function colStatus(c) {
+    const t = R.resolveTotal(c, cols, rulesDoc(), cfg.totalOverrides[c.key], cfg.totalsDefaults), host = hostOf(c.key);
+    const cf = cfg.cf[c.key], d = cfg.details;
+    return [c.isNum ? (t.unset ? 'Total not set' : TOTAL_WORD[t.type] || '') : c.isUrl ? 'Web address' : c.isDate ? 'Date' : 'Text',
+      !c.isNum && t.type !== 'none' ? TOTAL_WORD[t.type] : '', cf && cf.type ? CF_WORD[cf.type] : '', c.isNum && hasTrend(c) ? 'Trend' : '',
+      host ? 'Under ' + pickName(cols.find(x => x.key === host)) : '', d.on && (d.fields.includes(c.key) || d.by === c.key) ? 'In row details' : '',
+      (cfg.layout.hidden || []).includes(c.key) ? 'Hidden' : ''].filter(Boolean).join(' · ');
+  }
+
+  // The list keeps its buttons and only their words change, so a click or the keyboard's place is never lost.
+  function renderList() {
+    const items = $('colItems');
+    if (items.children.length !== cols.length) {
+      items.innerHTML = cols.map((c, i) => `<button type="button" data-col="${i}"><span></span> <i></i><small></small></button>`).join('');
+      $('colPick').innerHTML = cols.map((c, i) => `<option value="${i}"></option>`).join('');
+    }
+    cols.forEach((c, i) => {
+      const b = items.children[i], own = (cfg.layout.labels || {})[c.key], st = colStatus(c);
+      b.setAttribute('aria-current', String(i === cur));
+      b.querySelector('span').textContent = titleOf(c);
+      b.querySelector('i').textContent = own ? '(' + pickName(c) + ')' : c.shown && c.shown !== c.name ? '(now ' + c.shown + ')' : '';
+      b.querySelector('small').textContent = st;
+      $('colPick').options[i].text = titleOf(c) + ': ' + st;
+    });
+    $('colPick').value = String(cur);
+    const h = $('colTitle');
+    if (h && cols[cur]) h.textContent = titleOf(cols[cur]);
+  }
+
+  function pickColumn(i) {
+    const same = cols[cur] && cols[i] && cols[cur].isNum === cols[i].isNum;
+    cur = i;
+    $('colNote').textContent = '';
+    renderColumns();
+    if (!same) $('colRows').scrollTop = 0;
+  }
+
+  const MORE_KEYS = ['descriptions', 'headerLinks', 'links', 'hideWhen'];
+  function moreStatus(c) {
+    const n = MORE_KEYS.filter(k => cfg[k] && cfg[k][c.key] !== undefined).length;
+    return n ? n + ' set' : 'Default';
+  }
+
+  function renderColumns() { keepFocus(drawColumn); }
+
+  // Everything about the picked column.
+  function drawColumn() {
+    if (cur >= cols.length) cur = 0;
+    const c = cols[cur], i = cur;
+    if (!c) { $('colRows').innerHTML = '<p class="muted">No columns on this table.</p>'; return; }
+    const link = cfg.headerLinks[c.key];
+    const linkSel = link === undefined ? '__auto__' : link === '' ? '__none__' : link;
+    const picked = Object.keys(cfg.headerLinks).map(k => { const d = cols.find(x => x.key === k); return d ? [d.name, cfg.headerLinks[k]] : null; }).filter(Boolean);
+    const autoParam = R.matchParam(c.name, params, picked);
+    const o = cfg.totalOverrides[c.key] || { type: 'auto' };
+    // "Auto" that resolves to nothing reads as "Not set", matching the totals row.
+    const autoLabel = c.isNum && R.resolveTotal(c, cols, rulesDoc(), cfg.totalOverrides[c.key], cfg.totalsDefaults).unset ? 'Not set' : 'Auto';
+    const totalSel = c.isNum
+      ? `<select data-i="${i}" data-k="total" aria-label="Total for ${esc(c.name)}">${R.TOTAL_TYPES.map(t => `<option value="${t}"${o.type === t ? ' selected' : ''}>${{ auto: autoLabel, sum: 'Sum', avg: 'Average of rows (unweighted)', min: 'Minimum', max: 'Maximum', median: 'Median', count: 'Count', countd: 'Distinct count', ratio: 'Ratio (A ÷ B)', none: 'None' }[t]}</option>`).join('')}</select>` +
+        (o.type === 'ratio' ? `<div class="ratio"><select data-i="${i}" data-k="numKey" aria-label="Numerator">${numOptions(o.numKey)}</select> ÷ <select data-i="${i}" data-k="denKey" aria-label="Denominator">${numOptions(o.denKey)}</select> × <input type="text" data-i="${i}" data-k="multiplier" value="${esc(o.multiplier || 1)}" aria-label="Multiplier"></div>` : '')
+      : `<select data-i="${i}" data-k="total" aria-label="Total for ${esc(c.name)}">${['auto', 'count', 'countd'].map(t => `<option value="${t}"${o.type === t ? ' selected' : ''}>${{ auto: 'Auto', count: 'Count', countd: 'Distinct count' }[t]}</option>`).join('')}</select>`;
+    const sec = (id, title, body, h) => `<section class="csec" data-sec="${id}"${h ? ` id="${h}" data-h="${h}"` : ''}><h3 tabindex="-1">${title}</h3>${body}</section>`;
+    const jump = c.isNum ? [['total', 'Total'], ['format', 'Number format'], ['color', 'Color'], ['lines', 'Lines'], ['trend', 'Trend'], ['more', 'More']] : [['total', 'Total'], ['format', 'Display'], ['color', 'Color'], ['lines', 'Lines'], ['more', 'More']];
+    const fit = c.isNum && trendFits().includes(c);
+    const trend = !c.isNum ? '' : sec('trend', 'Trend', !cfg.trend.field ? '<p class="muted small">Pick a date field first, under <button type="button" class="linkish" data-goto="charts">Charts and details → Trends</button>.</p>'
+      : !fit ? '<p class="muted small">Only a number that totals as a Sum or a ratio can have a trend.</p>'
+        : `<label class="check"><input type="checkbox" data-h="tcol" data-i="${i}"${trendPicked().includes(c.key) ? ' checked' : ''}> Show its trend in a column of its own</label><p class="muted small">For a trend under the number, pick Trend as its Second line above.</p><div class="field">Good direction ${toneHtml(c)}</div>`);
+    $('colRows').innerHTML = `<div class="colhead"><h2 id="colTitle"></h2><span class="muted small">Tableau field: ${esc(c.isNum ? c.key : c.name)}${c.shown && c.shown !== c.name ? ', now showing ' + esc(c.shown) : ''}</span>
+        <div class="jump" role="group" aria-label="Jump to">${jump.map(([k, t]) => `<button type="button" data-j="${k}">${t}</button>`).join('')}</div></div>
+      <div class="splitgrid"><label class="field">Header <input type="text" data-i="${i}" data-k="label" value="${esc((cfg.layout.labels || {})[c.key] || '')}" placeholder="${esc(autoParam ? 'Parameter value' : c.name)}" aria-label="Header for ${esc(c.name)}"></label>
+        <label class="field">Group <input type="text" class="grp" data-i="${i}" data-k="group" list="groupList" value="${esc(cfg.colGroups[c.key] || '')}" placeholder="None" aria-label="Group for ${esc(c.name)}"></label>
+        <label class="field"><input type="checkbox" data-i="${i}" data-k="hidden"${(cfg.layout.hidden || []).includes(c.key) ? ' checked' : ''} aria-label="Hide ${esc(c.name)} by default"> Hidden when the table opens</label></div>` +
+      sec('total', 'Total', totalSel + `<div class="resolves" id="res-${i}">${resolvesHtml(c)}</div>`) +
+      sec('format', c.isNum ? 'Number format' : 'Display', fmtHtml(c, i) + (c.isNum ? '' : `<label class="reprow"><input type="checkbox" data-i="${i}" data-k="hideRep" data-h="col"${cfg.hideRepeats[c.key] ? ' checked' : ''}> Show repeated values once</label>` + levelHtml(c)), 'fmtRows') +
+      sec('color', 'Color', cfHtml(c, i), 'cfRows') +
+      sec('lines', 'Lines under the value', stackCell(c, i)) + trend +
+      `<details class="sect csec" data-sec="more"${moreOpen ? ' open' : ''}><summary>More options <em id="st-more"></em></summary><div>
+        <label class="field">Description <input type="text" class="desc" data-i="${i}" data-k="desc" maxlength="300" size="44" value="${esc(cfg.descriptions[c.key] || '')}" placeholder="Shown in the header tooltip" aria-label="Description for ${esc(c.name)}"></label>
+        ${params.length ? `<label class="field">Header from parameter <select data-i="${i}" data-k="link" aria-label="Header from parameter for ${esc(c.name)}">
           <option value="__auto__"${linkSel === '__auto__' ? ' selected' : ''}>Auto${autoParam ? ' (' + esc(autoParam) + ')' : ' (none found)'}</option>
           <option value="__none__"${linkSel === '__none__' ? ' selected' : ''}>Don't link</option>
           ${params.map(p => `<option value="${esc(p)}"${linkSel === p ? ' selected' : ''}>${esc(p)}</option>`).join('')}
-        </select></td>`}
-        <td>${totalBlock}</td>
-        <td>${linkCell(c, i)}</td>
-        ${params.length ? `<td>${hideWhenCell(c, i)}</td>` : ''}
-        <td><input type="checkbox" data-i="${i}" data-k="hidden"${hidden.has(c.key) ? ' checked' : ''} aria-label="Hide ${esc(c.name)} by default"></td>
-      </tr>`;
-    }).join('');
+        </select></label><div class="field">Hide when ${hideWhenCell(c, i)}</div>` : '<p class="muted small" id="noParams">This workbook has no parameters, so the settings that use them (Header from parameter, Hide when) are not shown.</p>'}
+        ${c.isNum ? '' : `<div class="field">Link ${linkCell(c, i)}</div>`}</div></details>
+      <details class="help"><summary>How these settings work</summary><ul class="muted small">
+        <li><b>Header:</b> blank uses the parameter value or the field name.</li>
+        <li><b>Group:</b> columns with the same group name get a shared header above them.</li>
+        <li><b>Total:</b> "Auto" follows the imported rules. Without one, sums and counts add up and minimums and maximums carry over; anything else (averages, calculations such as ratios, distinct counts, medians) shows "Not set" until you choose, because adding those up gives a wrong number. "Average of rows" averages the rows shown, each counting once, which isn't always Tableau's own overall average. A total chosen here stays the same whichever field a parameter shows.</li>
+        <li><b>Number format:</b> "As Tableau" keeps the worksheet's format. K, M and B divide by a thousand, million and billion; Auto picks one from the column's largest value.</li>
+        <li><b>Color:</b> the threshold colors stay distinct for common types of color blindness. Leave the ✓ ! ✕ symbols on so the meaning never depends on color alone.</li>
+        <li><b>Second line, Third line:</b> up to two more fields in smaller text under the column's value, for example Profit under Profit Ratio. Each totals by its own rule, and the column sorts by its own value. Downloads and copies put each field in a column of its own, except trend and change lines, which are left out. <b>Show ratio parts under ratio columns</b> does a whole sheet at once: name the field your ratios share (such as Sales in Profit Ratio = Profit ÷ Sales) and each ratio column gets its other part underneath.</li>
+        <li><b>Show repeated values once:</b> blanks a text value that repeats the row above, like a printed report.</li>
+        <li><b>Header from parameter:</b> "Auto" links a column to the parameter with the same name, or to one with a dotted prefix such as "east.Column 1". It can't see your calculations, so if a field uses a differently named parameter, choose it here. When several prefixed sets fit, pick one column's parameter and the other columns follow that prefix.</li>
+        <li><b>Hide when:</b> hides the column while a parameter has one of the listed values.</li>
+      </ul></details>`;
+    $('st-more').textContent = moreStatus(c);
+    renderList();
     fillGroupList();
   }
 
@@ -582,8 +703,8 @@
   function staleName(v) {
     if (v.startsWith('__pct:')) return '% of total (only for columns that add up)';
     if (v.startsWith('__pgrp:')) return '% of group (only for columns that add up)';
-    if (v.startsWith('__tline:')) return 'Trend (pick a date field under Trends)';
-    if (v.startsWith('__tchg:')) return 'Change (pick a date field under Trends)';
+    if (v.startsWith('__tline:')) return 'Trend (pick a date field under Charts and details)';
+    if (v.startsWith('__tchg:')) return 'Change (pick a date field under Charts and details)';
     return R.normName(v) + ' (not on the sheet)';
   }
 
@@ -606,14 +727,13 @@
     if (TPRowPx.linesFit(TPRowPx.rowPx(st), st.size) >= n) return '';
     if (st.density === 'custom') st.rowPx = Math.max(st.rowPx, n >= 3 ? (st.size === 'large' ? 58 : 52) : 40);
     else st.density = 'tall';
-    if (styleShown) { $('stDensity').value = st.density; $('stRowPx').value = st.rowPx; rowPxUi(); }
-    return 'Row height is now ' + (st.density === 'custom' ? st.rowPx + ' pixels' : 'Tall') + ' (Style), so every line shows.';
+    return 'Row height is now ' + (st.density === 'custom' ? st.rowPx + ' pixels' : 'Tall') + ' (Table appearance), so every line shows.';
   }
 
   // Warns when the row height can't show every line.
   function rowNoteHtml(n) {
     const fit = TPRowPx.linesFit(TPRowPx.rowPx(cfg.style), cfg.style.size);
-    return fit < n ? `<div class="prob">The row height shows ${fit === 1 ? 'only the first line' : 'only ' + fit + ' lines'}. Choose Tall or Custom in Style.</div>` : '';
+    return fit < n ? `<div class="prob">The row height shows ${fit === 1 ? 'only the first line' : 'only ' + fit + ' lines'}. Choose Tall or Custom under Table appearance.</div>` : '';
   }
 
   // "Show ratio parts under ratio columns": asks which field the ratios share, then puts each ratio's other part under it.
@@ -756,7 +876,8 @@
     }
     else o[k] = el.value;
     if (o.type === 'auto') delete cfg.totalOverrides[c.key]; else cfg.totalOverrides[c.key] = o;
-    if (k === 'total') renderColumns();
+    // A ratio's two fields decide whether it can have a trend, so the rest of the panel redraws with them.
+    if (['total', 'numKey', 'denKey'].includes(k)) renderColumns();
     else $('res-' + el.dataset.i).innerHTML = resolvesHtml(c);
   }
 
@@ -812,33 +933,12 @@
 
   const DUPS_HINT = '<div class="hint">A value that appears more than once gets a light purple tint and its count, for example "×2". It counts the rows that match the current filters and search, including rows inside closed groups or under Other. Text matches ignoring capitals. Values in this column always show, even with "Show repeated values once" ticked.</div>';
 
-  function renderFormatting() {
-    const nums = cols.map((c, i) => ({ c, i }));
-    $('cfRows').innerHTML = nums.map(({ c, i }) => {
-      const r = cfg.cf[c.key] || {};
-      if (!c.isNum) {
-        return `<tr>
-        <td class="name" title="${esc(c.key)}">${esc(c.name)}</td>
-        <td><select class="cfstyle" data-i="${i}" data-k="type" aria-label="Formatting style for ${esc(c.name)}">
-          <option value=""${!r.type ? ' selected' : ''}>None</option>
-          <option value="values"${r.type === 'values' ? ' selected' : ''}>Colors by value</option>
-          ${c.isDate ? '' : `<option value="dups"${r.type === 'dups' ? ' selected' : ''}>Flag duplicates</option>`}
-        </select></td>
-        <td>${r.type === 'values' ? valuesSettings(c, i, r) : r.type === 'dups' && !c.isDate ? DUPS_HINT : '<span class="muted">—</span>'}</td>
-      </tr>`;
-      }
-      return `<tr>
-        <td class="name" title="${esc(c.key)}">${esc(c.name)}</td>
-        <td><select class="cfstyle" data-i="${i}" data-k="type" aria-label="Formatting style for ${esc(c.name)}">
-          <option value=""${!r.type ? ' selected' : ''}>None</option>
-          <option value="threshold"${r.type === 'threshold' ? ' selected' : ''}>Thresholds</option>
-          <option value="scale"${r.type === 'scale' ? ' selected' : ''}>Color scale</option>
-          <option value="bars"${r.type === 'bars' ? ' selected' : ''}>Data bars</option>
-          <option value="dups"${r.type === 'dups' ? ' selected' : ''}>Flag duplicates</option>
-        </select></td>
-        <td>${r.type === 'dups' ? DUPS_HINT : r.type ? cfSettings(c, i, r) : '<span class="muted">—</span>'}</td>
-      </tr>`;
-    }).join('') || '<tr><td colspan="3" class="muted">No columns on this table.</td></tr>';
+  function cfHtml(c, i) {
+    const r = cfg.cf[c.key] || {};
+    const opts = c.isNum ? [['threshold', 'Thresholds'], ['scale', 'Color scale'], ['bars', 'Data bars'], ['dups', 'Flag duplicates']] : [['values', 'Colors by value']].concat(c.isDate ? [] : [['dups', 'Flag duplicates']]);
+    return `<label class="field">Style <select class="cfstyle" data-i="${i}" data-k="type" aria-label="Formatting style for ${esc(c.name)}"><option value="">None</option>${opts.map(([v, t]) => `<option value="${v}"${r.type === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>` +
+      (r.type === 'threshold' ? '<div class="legend" aria-hidden="true"><span class="sw sw-good">✓ On target</span><span class="sw sw-warn">! Watch</span><span class="sw sw-bad">✕ Off target</span></div>' : '') +
+      (r.type === 'dups' ? (c.isDate ? '' : DUPS_HINT) : !r.type ? '' : c.isNum ? cfSettings(c, i, r) : r.type === 'values' ? valuesSettings(c, i, r) : '');
   }
 
   function onCfChange(e) {
@@ -857,15 +957,15 @@
       else list.splice(n, 1);
       r.values = list;
       cfg.cf[c.key] = r;
-      if (k === 'tvAdd' || k === 'tvDel') renderFormatting();
+      if (k === 'tvAdd' || k === 'tvDel') renderColumns();
       return;
     }
     if (k === 'type') {
-      if (!el.value) { delete cfg.cf[c.key]; renderFormatting(); return; }
+      if (!el.value) { delete cfg.cf[c.key]; renderColumns(); return; }
       r.type = el.value;
       delete r.totalsOnly;
-      if (el.value === 'values') { cfg.cf[c.key] = { type: 'values', values: [{ v: '', color: 'red' }] }; renderFormatting(); return; }
-      if (el.value === 'dups') { cfg.cf[c.key] = { type: 'dups' }; renderFormatting(); return; }
+      if (el.value === 'values') { cfg.cf[c.key] = { type: 'values', values: [{ v: '', color: 'red' }] }; renderColumns(); return; }
+      if (el.value === 'dups') { cfg.cf[c.key] = { type: 'dups' }; renderColumns(); return; }
       if (!r.better) r.better = 'higher';
       rerender = true;
     } else if (k === 'better') { r.better = el.value; rerender = true; }
@@ -880,7 +980,7 @@
       r[which] = d;
     }
     cfg.cf[c.key] = r;
-    if (rerender) renderFormatting();
+    if (rerender) renderColumns();
   }
 
   // ---------- style ----------
@@ -950,38 +1050,27 @@
     $('stSubBold').checked = st.subBold;
     $('stNeg').value = st.neg || '';
     document.querySelectorAll('.colorctl').forEach(colorCtl);
-    $('fmtRows').innerHTML = cols.map((c, i) => {
-      const o = cfg.colFormat[c.key] || {};
-      const num = c.isNum;
-      return `<tr>
-        <td class="name" title="${esc(c.key)}">${esc(c.name)}</td>
-        <td>${fmtSelect(i, 'align', o.align, [['', 'Default'], ['l', 'Left'], ['c', 'Center'], ['r', 'Right']], 'Alignment for ' + c.name)}</td>
-        <td><input type="checkbox" data-i="${i}" data-k="bold"${o.bold ? ' checked' : ''} aria-label="Bold ${esc(c.name)}"></td>
-        <td>${num ? fmtSelect(i, 'kind', o.kind, [['', 'As Tableau'], ['number', 'Number'], ['currency', 'Currency'], ['percent', 'Percent']], 'Number style for ' + c.name) : '<span class="muted">—</span>'}</td>
-        <td>${num ? fmtSelect(i, 'dec', o.dec, [['', 'As Tableau'], ['0', '0'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']], 'Decimals for ' + c.name) : '<span class="muted">—</span>'}</td>
-        <td>${num ? fmtSelect(i, 'units', o.units, [['', 'As Tableau'], ['none', 'None'], ['K', 'K'], ['M', 'M'], ['B', 'B'], ['auto', 'Auto']], 'Units for ' + c.name) : '<span class="muted">—</span>'}</td>
-        <td>${num ? fmtSelect(i, 'neg', o.neg, [['', 'Table default'], ['minus', '-1,234'], ['parens', '(1,234)'], ['red', '-1,234 in red'], ['redparens', '(1,234) in red']], 'Negatives for ' + c.name) : '<span class="muted">—</span>'}</td>
-      </tr>`;
-    }).join('') + shareRows();
   }
 
-  // Shares in use (as a column or a line) get a row of their own with decimals only, the one setting that fits a percentage.
-  function shareRows() {
-    const keys = [];
-    const add = k => { if (!keys.includes(k)) keys.push(k); };
-    for (const [h, t] of Object.entries(cfg.columnTypes)) for (const l of t.lines) if (l.field === '__pct:' + h || l.field === '__pgrp:' + h) add(l.field);
-    for (const k of cfg.layout.pct || []) add('__pct:' + k);
-    for (const d of cfg.layout.calc || []) if (d && d.kind === 'pgrp') add('__pgrp:' + d.src);
-    for (const k of Object.keys(cfg.colFormat)) if (/^__p(ct|grp):/.test(k)) add(k);
-    const dash = '<td><span class="muted">—</span></td>';
-    return keys.map(v => {
-      const src = cols.find(x => x.key === v.slice(v.indexOf(':') + 1));
-      if (!src) return '';
-      const name = pickName(src) + (v.startsWith('__pct:') ? ': % of total' : ': % of group');
-      const o = cfg.colFormat[v] || {};
-      return `<tr><td class="name">${esc(name)}</td>${dash}${dash}${dash}<td><select data-v="${esc(v)}" data-k="dec" aria-label="Decimals for ${esc(name)}">` +
-        [['', 'Default (2)'], ['0', '0'], ['1', '1'], ['2', '2'], ['3', '3']].map(([x, t]) => `<option value="${x}"${String(o.dec == null ? '' : o.dec) === x ? ' selected' : ''}>${t}</option>`).join('') + `</select></td>${dash}${dash}</tr>`;
-    }).join('');
+  function fmtHtml(c, i) {
+    const o = cfg.colFormat[c.key] || {}, f = (k, label, opts, name) => `<label class="field">${label} ${fmtSelect(i, k, o[k], opts, name + ' for ' + c.name)}</label>`;
+    return '<div class="splitgrid">' + (c.isNum ? f('kind', 'Style', [['', 'As Tableau'], ['number', 'Number'], ['currency', 'Currency'], ['percent', 'Percent']], 'Number style') +
+      f('dec', 'Decimals', [['', 'As Tableau'], ['0', '0'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']], 'Decimals') +
+      f('units', 'Units', [['', 'As Tableau'], ['none', 'None'], ['K', 'K'], ['M', 'M'], ['B', 'B'], ['auto', 'Auto']], 'Units') +
+      f('neg', 'Negatives', [['', 'Table default'], ['minus', '-1,234'], ['parens', '(1,234)'], ['red', '-1,234 in red'], ['redparens', '(1,234) in red']], 'Negatives') : '') +
+      f('align', 'Align', [['', 'Default'], ['l', 'Left'], ['c', 'Center'], ['r', 'Right']], 'Alignment') +
+      `<label class="field"><input type="checkbox" data-i="${i}" data-k="bold"${o.bold ? ' checked' : ''} aria-label="Bold ${esc(c.name)}"> Bold</label></div>` + shareRows(c);
+  }
+
+  // Shares of this column in use (as a column or a line) take decimals only, the one setting that fits a percentage.
+  function shareRows(c) {
+    const lay = cfg.layout, name = pickName(c);
+    return [['__pct:' + c.key, '% of total', (lay.pct || []).includes(c.key)], ['__pgrp:' + c.key, '% of group', (lay.calc || []).some(d => d && d.kind === 'pgrp' && d.src === c.key)]]
+      .filter(([v, , on]) => on || cfg.colFormat[v] || linesOf(c.key).includes(v)).map(([v, t]) => {
+        const o = cfg.colFormat[v] || {};
+        return `<label class="field">${t} decimals <select data-v="${esc(v)}" data-k="dec" aria-label="Decimals for ${esc(name)}: ${t}">` +
+          [['', 'Default (2)'], ['0', '0'], ['1', '1'], ['2', '2'], ['3', '3']].map(([x, l]) => `<option value="${x}"${String(o.dec == null ? '' : o.dec) === x ? ' selected' : ''}>${l}</option>`).join('') + '</select></label>';
+      }).join('');
   }
 
   function readStyle() {
@@ -1046,7 +1135,7 @@
     $('rulesError').hidden = true;
     if (!r || !r.doc) {
       $('rulesStatus').className = 'note warn';
-      $('rulesStatus').textContent = 'No rules imported. Without a rule, sums and counts add up and minimums and maximums carry over; set any other column\'s total on the Columns & totals tab.';
+      $('rulesStatus').textContent = 'No rules imported. Without a rule, sums and counts add up and minimums and maximums carry over; set any other column\'s total under Columns.';
       $('rulesList').innerHTML = '';
       $('rulesExport').disabled = $('rulesClear').disabled = true;
       return;
@@ -1063,7 +1152,7 @@
       const doc = R.validateRules(JSON.parse(text));
       cfg.rules = { doc, source, importedAt: new Date().toISOString() };
       renderRules();
-      $('msg').textContent = 'Rules loaded. Click Save to keep them in this workbook.';
+      $('msg').textContent = 'Rules loaded. Click Apply or Save and close to keep them in this workbook.';
     } catch (e) {
       $('rulesError').hidden = false;
       $('rulesError').textContent = 'Could not use these rules: ' + e.message;
@@ -1083,30 +1172,80 @@
 
   // ---------- save ----------
 
-  async function save() {
+  // Apply saves and leaves the window open; the table redraws from Tableau's settings event.
+  async function save(close) {
     readSimple();
-    $('save').disabled = true;
-    $('msg').textContent = 'Saving…';
+    const st = tableau.extensions.settings, before = st.get('tp-config');
+    const busy = on => { $('save').disabled = $('apply').disabled = on; };
+    busy(true);
+    $('msg').textContent = close ? 'Saving…' : 'Applying…';
     try {
-      const json = JSON.stringify(cfg);
-      tableau.extensions.settings.set('tp-config', json);
-      await tableau.extensions.settings.saveAsync();
-      tableau.extensions.ui.closeDialog('saved');
+      st.set('tp-config', JSON.stringify(cfg));
+      await st.saveAsync();
+      if (close) return tableau.extensions.ui.closeDialog('saved');
+      applied = true;
+      $('msg').textContent = 'Applied at ' + new Date().toLocaleTimeString() + '. Cancel now drops only changes made after this.';
     } catch (e) {
+      try { if (before != null) st.set('tp-config', before); else st.erase('tp-config'); } catch (x) { /* the failed value is never saved */ }
       const note = R.settingsSizeNote(JSON.stringify(cfg));
-      $('msg').textContent = 'Could not save: ' + ((e && e.message) || e) + (note ? ' ' + note : '');
-      $('save').disabled = false;
+      $('msg').textContent = 'Not saved, and your changes are still here: ' + ((e && e.message) || e) + (note ? ' ' + note : '');
     }
+    busy(false);
+  }
+
+  // The picked column's settings, each handled by the kind of setting it is.
+  function wireColumns() {
+    const pane = $('colRows');
+    const kind = el => { const h = el.closest('[data-h]'); return h ? h.dataset.h : 'col'; };
+    pane.addEventListener('change', e => {
+      const el = e.target, h = kind(el), c = cols[cur];
+      if (h === 'cfRows') onCfChange(e);
+      else if (h === 'fmtRows') onFmtChange(e);
+      else if (h === 'lvl') { cfg.dateLevels = Object.assign({}, cfg.dateLevels); if (el.value) cfg.dateLevels[c.key] = el.value; else delete cfg.dateLevels[c.key]; renderColumns(); }
+      else if (h === 'tone') { if (el.value) cfg.trend.tone[c.key] = el.value; else delete cfg.trend.tone[c.key]; }
+      else if (h === 'tcol') {
+        const on = trendPicked().filter(k => k !== c.key).concat(el.checked ? c.key : []);
+        cfg.trend.columns = cols.map(x => x.key).filter(k => on.includes(k)).concat(on.filter(k => !cols.some(x => x.key === k)));
+      } else onColumnChange(e);
+      renderList();
+      if ($('st-more')) $('st-more').textContent = moreStatus(c);
+    });
+    pane.addEventListener('input', e => {
+      const k = e.target.dataset.k || '', h = kind(e.target);
+      if (h === 'cfRows' && /Value$|^tvText$/.test(k)) onCfChange(e);
+      if (h === 'col' && ['label', 'desc', 'group', 'multiplier', 'urlLabel', 'hwValues'].includes(k)) { onColumnChange(e); if (k === 'label') renderList(); }
+    });
+    pane.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.goto) { readSimple(); showTab(b.dataset.goto); $('trendField').focus(); return; }
+      if (b.dataset.j) {
+        const x = pane.querySelector(`[data-sec="${b.dataset.j}"]`);
+        if (x.matches('details')) x.open = true;
+        x.scrollIntoView({ block: 'start' });
+        (x.querySelector('summary, select, input') || x.querySelector('h3')).focus({ preventScroll: true });
+        return;
+      }
+      if (b.closest('#cfRows') && b.dataset.k) { onCfChange({ target: b }); renderList(); }
+    });
+    pane.addEventListener('toggle', e => { if (e.target.dataset.sec === 'more') moreOpen = e.target.open; }, true);
+    $('colItems').addEventListener('click', e => { const b = e.target.closest('[data-col]'); if (b) pickColumn(+b.dataset.col); });
+    $('colPick').addEventListener('change', e => pickColumn(+e.target.value));
+    $('colFind').addEventListener('input', e => {
+      const q = e.target.value.trim().toLowerCase();
+      Array.from($('colItems').children).forEach(b => { b.hidden = !!q && !b.textContent.toLowerCase().includes(q); });
+    });
+    // Any edit updates the headings and clears an "Applied" message, which no longer covers everything.
+    const main = document.querySelector('main');
+    const edited = () => { if (applied) { applied = false; $('msg').textContent = ''; } };
+    main.addEventListener('input', e => { if (!['colFind', 'colPick'].includes(e.target.id)) edited(); });
+    main.addEventListener('change', e => { if (e.target.id === 'colPick') return; edited(); readSimple(); status(); });
+    main.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.col || b.dataset.j || b.dataset.goto) return; edited(); readSimple(); status(); });
   }
 
   function wire() {
-    document.querySelectorAll('[role="tab"]').forEach(t => t.addEventListener('click', () => { readSimple(); showTab(t.dataset.tab); }));
-    // A column's Total decides whether it can have a trend and whether it goes blank on combined rows.
-    $('colRows').addEventListener('change', e => { onColumnChange(e); renderTrend(); renderDetails(); });
-    $('cfRows').addEventListener('change', onCfChange);
-    $('cfRows').addEventListener('input', e => { if (/Value$|^tvText$/.test(e.target.dataset.k || '')) onCfChange(e); });
-    $('cfRows').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b) onCfChange({ target: b }); });
-    $('colRows').addEventListener('input', e => { if (['label', 'desc', 'group', 'multiplier', 'urlLabel', 'hwValues'].includes(e.target.dataset.k)) onColumnChange(e); });
+    document.querySelectorAll('nav [data-tab]').forEach(t => t.addEventListener('click', () => { readSimple(); showTab(t.dataset.tab); }));
+    wireColumns();
     $('filename').addEventListener('input', preview);
     $('rulesImport').addEventListener('click', () => $('rulesFile').click());
     $('rulesFile').addEventListener('change', e => {
@@ -1118,42 +1257,42 @@
     $('rulesApply').addEventListener('click', () => useRules($('rulesPaste').value, 'pasted text'));
     $('rulesExport').addEventListener('click', downloadRules);
     $('rulesClear').addEventListener('click', () => { cfg.rules = null; renderRules(); });
-    $('tab-style').addEventListener('click', e => {
+    $('tab-appearance').addEventListener('click', e => {
       const sw = e.target.closest('.swatch');
       if (sw) setColor(sw.closest('.colorctl').dataset.k, sw.dataset.c);
     });
-    $('tab-style').addEventListener('change', e => {
+    $('tab-appearance').addEventListener('change', e => {
       const ctl = e.target.closest('.colorctl');
       if (ctl && e.target.type === 'text') {
         const v = e.target.value.trim();
         if (!setColor(ctl.dataset.k, v.startsWith('#') ? v : '#' + v)) $('msg').textContent = 'Colors need a 6-digit code like #1F2328.';
       }
     });
-    $('fmtRows').addEventListener('change', onFmtChange);
-    ['splitField', 'splitChart', 'splitMeasure', 'splitSortBy', 'scopeField', 'trendField', 'trendChart', 'trendCols', 'trendWindow', 'trendSortBy', 'trendScale', 'trendEmpty', 'trendBeside', 'trendChange', 'trendTones', 'detailsOn', 'detailFields', 'detailBy'].forEach(id => $(id).addEventListener('change', () => {
-      const at = document.activeElement, box = at && at.closest('#trendCols, #trendTones, #detailFields');
+    ['splitField', 'splitChart', 'splitMeasure', 'splitSortBy', 'scopeField', 'trendField', 'trendChart', 'trendCols', 'trendWindow', 'trendSortBy', 'trendScale', 'trendEmpty', 'trendBeside', 'trendChange', 'detailsOn', 'detailFields', 'detailBy'].forEach(id => $(id).addEventListener('change', e => {
       readSplit();
       // Switching back to the saved field brings back its saved share sort.
       if (id === 'splitField' && savedSort && savedSort.sortBy && savedSort.field === cfg.split.field) cfg.split.sortBy = savedSort.sortBy;
       // A field marks rows for one job at a time.
       if (id === 'scopeField' && cfg.trend.window === cfg.scope) cfg.trend.window = '';
-      // The list below offers trends only once a date is picked, so it redraws with them.
-      if (id === 'trendField' || id === 'trendBeside') renderColumns(); else renderSplit();
-      // The redraw replaces the control in use; focus goes back to it.
-      if (box && !at.isConnected) { const x = Array.from(box.querySelectorAll('input, select')).find(y => at.dataset.k ? y.dataset.k === at.dataset.k : y.value === at.value); if (x) x.focus(); }
+      const tl = e.target.dataset.tl && cols.find(c => c.key === e.target.dataset.tl);
+      let said = '';
+      if (tl) { const key = '__tline:' + tl.key, have = linesOf(tl.key).filter(f => f !== key), n = setLines(tl, e.target.checked ? have.concat(key) : have, (cfg.columnTypes[tl.key] || {}).header); if (e.target.checked) said = ensureHeight(n + 1); }
+      keepFocus(renderSplit);
+      if (said) $('trendNote').textContent = said;
     }));
     $('trendLinesAdd').addEventListener('click', () => trendLines(true));
     $('trendLinesOff').addEventListener('click', () => trendLines(false));
     wireColors();
     $('partsBtn').addEventListener('click', partsAsk);
     ['showFilters', 'allowViewerLayout'].forEach(id => $(id).addEventListener('change', dimDependents));
-    $('safeTotals').addEventListener('change', e => { cfg.totalsDefaults = e.target.checked ? 'safe' : 'legacy'; renderColumns(); });
+    $('safeTotals').addEventListener('change', e => { cfg.totalsDefaults = e.target.checked ? 'safe' : 'legacy'; renderLegacy(); });
     $('partsFill').addEventListener('click', partsFill);
     $('partsCancel').addEventListener('click', partsClose);
     ['stDensity', 'stSize'].forEach(id => $(id).addEventListener('change', rowPxUi));
     $('stRowPx').addEventListener('input', rowPxUi);
     $('stReset').addEventListener('click', () => { cfg.style = TPDefaults().style; renderStyle(); });
-    $('save').addEventListener('click', save);
+    $('save').addEventListener('click', () => save(true));
+    $('apply').addEventListener('click', () => save(false));
     $('cancel').addEventListener('click', () => tableau.extensions.ui.closeDialog(''));
   }
 
@@ -1174,8 +1313,9 @@
     const f = p.focus && typeof p.focus === 'object' ? p.focus : null;
     let tab = '';
     try { tab = localStorage.getItem(TAB_KEY) || ''; } catch (e) { /* storage blocked */ }
-    showTab(f && f.tab === 'columns' ? 'columns' : ['display', 'columns', 'formatting', 'style', 'rules', 'download'].includes(tab) ? tab : 'display');
     const fi = f ? cols.findIndex(c => c.key === f.col) : -1;
-    if (fi >= 0) { const el = document.querySelector(`#colRows select[data-i="${fi}"][data-k="total"]`); if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } }
+    if (fi >= 0) cur = fi;
+    showTab(f && f.tab === 'columns' ? 'columns' : TABS.includes(tab) ? tab : 'columns');
+    if (fi >= 0) { const el = document.querySelector('#colRows select[data-k="total"]'); if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); } }
   }).catch(e => { $('msg').textContent = 'Could not open: ' + ((e && e.message) || e); });
 })();

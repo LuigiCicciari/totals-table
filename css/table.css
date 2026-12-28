@@ -128,12 +128,15 @@ button, input, select { font: inherit; color: inherit; }
 .tp-dup { margin-right: 6px; font-size: 0.85em; font-weight: 600; color: #5B21B6; }
 
 .tp-pop { position: fixed; z-index: 20; }
-.tp-menu { min-width: 170px; max-width: 340px; max-height: 70vh; overflow: auto; background: #fff; border: 1px solid var(--tp-line-strong); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.15); padding: 4px; display: flex; flex-direction: column; }
+.tp-menu { min-width: 170px; max-width: 340px; max-height: 80vh; overflow: auto; background: #fff; border: 1px solid var(--tp-line-strong); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.15); padding: 4px; display: flex; flex-direction: column; }
 /* Menu items keep their full height; without this a long scrolling menu squashes its buttons. */
 .tp-menu > * { flex-shrink: 0; }
 .tp-menu button { text-align: left; border: 0; background: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tp-menu button:hover:not(:disabled), .tp-menu button:focus-visible { background: var(--tp-hover); }
 .tp-menu button:disabled { color: var(--tp-muted); cursor: default; white-space: normal; }
+.tp-mgrp { display: flex; flex-direction: column; }
+.tp-mgrp + .tp-mgrp { border-top: 1px solid var(--tp-line); margin-top: 3px; padding-top: 3px; }
+.tp-msec { padding: 4px 10px 2px; font-size: 11px; font-weight: 600; color: var(--tp-muted); }
 .tp-menu hr { border: 0; border-top: 1px solid var(--tp-line); margin: 3px 0; }
 .tp-picker label { display: flex; align-items: center; gap: 6px; padding: 3px 8px; cursor: pointer; white-space: nowrap; }
 .tp-picker label.muted { color: var(--tp-muted); cursor: default; }
@@ -292,3 +295,5 @@ span.tp-chip { display: inline-block; width: 10px; height: 10px; border-radius: 
 .tp-dtrs .tp-mixc.trend { display: block; width: 100%; height: 18px; overflow: visible; }
 .tp-dtrs tr[data-dtr]:hover { background: #f6f8fa; }
 @media (max-width: 700px) { .tp-detail { position: absolute; z-index: 5; top: 0; right: 0; bottom: 0; width: min(340px, 100%); box-shadow: -4px 0 14px rgba(0,0,0,.14); } }
+.tp-lay { width: auto; gap: 4px; padding-left: 5px; padding-right: 6px; white-space: nowrap; }
+@media (max-width: 640px) { .tp-lword { display: none; } }

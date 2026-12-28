@@ -5,233 +5,92 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Totals Table: Format</title>
-  <link rel="stylesheet" href="css/format.css?v=202612232100">
+  <link rel="stylesheet" href="css/format.css?v=202612282100">
 </head>
 <body>
   <header>
     <div class="headrow"><h1>Format table</h1> <a id="helpLink" href="https://github.com/LuigiCicciari/totals-table#readme" target="_blank" rel="noopener noreferrer">How to use Totals Table<span class="sr"> (opens in a new window)</span></a></div>
-    <nav role="tablist">
-      <button role="tab" data-tab="display" aria-selected="true">Display</button>
-      <button role="tab" data-tab="columns" aria-selected="false">Columns &amp; totals</button>
-      <button role="tab" data-tab="formatting" aria-selected="false">Formatting</button>
-      <button role="tab" data-tab="style" aria-selected="false">Style</button>
-      <button role="tab" data-tab="rules" aria-selected="false">Totals rules</button>
-      <button role="tab" data-tab="download" aria-selected="false">Download</button>
-    </nav>
   </header>
 
+  <div id="body">
+  <nav aria-label="Format sections">
+    <button type="button" data-tab="columns" aria-current="true">Columns<small>Names, totals, numbers, colors</small></button>
+    <button type="button" data-tab="layout" aria-current="false">Totals and layout<small>Totals row, subtotals, freezing</small></button>
+    <button type="button" data-tab="charts" aria-current="false">Charts and details<small>Trends, splits, row details</small></button>
+    <button type="button" data-tab="viewers" aria-current="false">Viewers<small>Filters, permissions, downloads</small></button>
+    <button type="button" data-tab="appearance" aria-current="false">Table appearance<small>Text, lines, headers</small></button>
+  </nav>
   <main>
-    <section id="tab-display" role="tabpanel">
-      <fieldset>
-        <legend>Table</legend>
-        <label class="check"><input type="checkbox" id="showFilters"> Show a filter row under the headers</label>
-        <label class="field">Text filters match <select id="filterMode"><option value="contains">Contains</option><option value="startswith">Starts with</option><option value="exact">Exactly</option></select></label>
-        <label class="check"><input type="checkbox" id="filterLists"> Text columns get a list of values to tick (date columns always get a date range)</label>
-        <div class="dlv" id="dateLevelBox" role="group" aria-labelledby="dateLevelLbl" hidden><span id="dateLevelLbl">Date levels for date ranges</span> <span class="muted small">A week, month, quarter or year shows when any of its days is in the range, with the whole period's numbers. Set the level for a date that comes from a calculation, such as a week start date. For a column a parameter switches between dates, the level applies whenever its dates fit it; otherwise they match exactly.</span>
-          <div id="dateLevels"></div></div>
-        <label class="check"><input type="checkbox" id="showSearch"> Show a search box</label>
-        <label class="check"><input type="checkbox" id="showTooltips"> Show Tableau tooltips on hover</label>
-        <label class="check"><input type="checkbox" id="allowViewerLayout"> Let viewers change the layout: move, hide, resize, rename and freeze columns, add subtotals, Top N and calculation columns, hide formatting and save layouts (saved in their own browser)</label>
-      </fieldset>
-      <fieldset>
-        <legend>Totals</legend>
-        <label class="check"><input type="checkbox" id="totalsShow"> Show a totals row</label>
-        <label class="check"><input type="checkbox" id="viewerWeights"> Let viewers total a column as a weighted average (they pick the weight column in the column menu; needs viewers to be able to change the layout)</label>
-        <label class="field">Totals row <select id="totalsLocation"><option value="top">Top</option><option value="bottom">Bottom</option></select></label>
-        <label class="field">Subtotal rows <select id="subtotalsPos"><option value="above">Above their rows</option><option value="below">Below their rows</option></select></label>
-        <label class="field">Label <input type="text" id="totalsLabel" size="16" maxlength="40" placeholder="Total"></label>
-        <label class="check"><input type="checkbox" id="skipSingle"> Leave out a subtotal row when its group has only one row (it would repeat that row)</label>
-      </fieldset>
-      <fieldset>
-        <legend>Columns</legend>
-        <label class="field">Freeze <select id="freeze"><option value="auto">Parameter columns (else leading text columns)</option><option value="0">Nothing</option><option value="1">First column</option><option value="2">First 2 columns</option><option value="3">First 3 columns</option><option value="4">First 4 columns</option><option value="5">First 5 columns</option><option value="6">First 6 columns</option></select></label>
-        <label class="check"><input type="checkbox" id="autoHideNone"> Hide a column when its parameter is set to "(none)", "None" or nothing</label>
-        <p class="muted small">If this is off, viewers see the parameter's value, such as "(none)", as the column header.</p>
-      </fieldset>
-      <fieldset>
-        <legend>Values shown last</legend>
-        <p class="muted small">Optional. Catch-all values like "Other" or "Unknown" sort after everything else in their column, in the text columns on the left that set the default order, so a region called "Unknown" comes last and "Texas Other" comes last among the Texas cities. Values match as whole words, ignoring case. Once someone sorts, they sort like every other row unless the box below is ticked.</p>
-        <label class="field">Values <input type="text" id="lastValues" size="36" placeholder="e.g. Other, Unknown"></label>
-        <label class="check"><input type="checkbox" id="lastAlways"> Keep them last even when the table is sorted</label>
-      </fieldset>
-      <fieldset>
-        <legend>Empty values show as</legend>
-        <div class="inline">
+    <section id="tab-columns" aria-label="Columns">
+      <div class="collist">
+        <input type="search" id="colFind" placeholder="Find a column" aria-label="Find a column">
+        <div id="colItems" role="group" aria-label="Columns"></div>
+        <label id="colPickWrap">Column <select id="colPick"></select></label>
+        <div class="fillparts">
+          <button type="button" id="partsBtn" class="btn">Show ratio parts under ratio columns</button>
+          <span id="partsAsk" hidden><label>Your ratio columns share this field: <select id="partsShared"></select></label> <button type="button" id="partsFill" class="btn">Fill in</button> <button type="button" id="partsCancel" class="btn">Cancel</button></span>
+        </div>
+      </div>
+      <div class="colside">
+        <div id="colRows"></div>
+        <p class="muted small" id="colNote" role="status"></p>
+      </div>
+      <datalist id="groupList"></datalist>
+    </section>
+    <section id="tab-layout" aria-label="Totals and layout" hidden>
+      <details class="sect" open>
+        <summary>Totals row <em id="st-totals"></em></summary>
+        <div>
+          <label class="check"><input type="checkbox" id="totalsShow"> Show a totals row</label>
+          <div class="splitgrid"><label class="field">Place <select id="totalsLocation"><option value="top">Top</option><option value="bottom">Bottom</option></select></label>
+          <label class="field">Label <input type="text" id="totalsLabel" size="16" maxlength="40" placeholder="Total"></label></div>
+        </div>
+      </details>
+      <details class="sect" open>
+        <summary>Subtotals <em id="st-sub"></em></summary>
+        <div>
+          <label class="field">Place <select id="subtotalsPos"><option value="above">Above their rows</option><option value="below">Below their rows</option></select></label>
+          <label class="check"><input type="checkbox" id="skipSingle"> Leave out a subtotal row when its group has only one row (it would repeat that row)</label>
+          <p class="muted small">Add subtotals from a text column's menu in the table: Subtotal by this column.</p>
+        </div>
+      </details>
+      <details class="sect" open>
+        <summary>Keep columns in view <em id="st-freeze"></em></summary>
+        <div>
+          <label class="field">Freeze <select id="freeze"><option value="auto">Parameter columns (else leading text columns)</option><option value="0">Nothing</option><option value="1">First column</option><option value="2">First 2 columns</option><option value="3">First 3 columns</option><option value="4">First 4 columns</option><option value="5">First 5 columns</option><option value="6">First 6 columns</option></select></label>
+        </div>
+      </details>
+      <details class="sect">
+        <summary>Columns set to "(none)" <em id="st-none"></em></summary>
+        <div>
+          <label class="check"><input type="checkbox" id="autoHideNone"> Hide a column when its parameter is set to "(none)", "None" or nothing</label>
+          <p class="muted small">If this is off, viewers see the parameter's value, such as "(none)", as the column header.</p>
+        </div>
+      </details>
+      <details class="sect">
+        <summary>Empty values <em id="st-null"></em></summary>
+        <div>
+<div class="inline">
           <label>Text <input type="text" id="nullString" size="8"></label>
           <label>Numbers <input type="text" id="nullNumber" size="8"></label>
           <label>Dates <input type="text" id="nullDate" size="8"></label>
         </div>
         <p class="muted small">Downloads always leave empty values blank.</p>
-      </fieldset>
-    </section>
-
-    <section id="tab-columns" role="tabpanel" hidden>
-      <p class="muted small">Set each column's header, group, total and link. Blank means the default.</p>
-      <details class="help">
-        <summary>How these settings work</summary>
-        <ul class="muted small">
-          <li><b>Header:</b> blank uses the parameter value or the field name.</li>
-          <li><b>Description:</b> a short note shown in the header tooltip and read by screen readers.</li>
-          <li><b>Show repeated values once:</b> blanks a text value that repeats the row above, like a printed report.</li>
-          <li><b>Second line, Third line:</b> up to two more fields drawn in smaller text under the column's value, for example Profit under Profit Ratio. Each field totals by its own rule, the column sorts by its own value, and the fields under it are hidden as columns. Downloads and copies put each field in a column of its own, except trend lines, which are left out. The list suggests the column's % of total, % of group and the parts of its ratio total first. The header shows the column's own name; tick "Name every line in the header" to list the others too. Adding a line raises the row height to Tall when needed. <b>Show ratio parts under ratio columns</b> does a whole sheet at once: name the field your ratios share (such as Sales in Profit Ratio = Profit ÷ Sales) and each ratio column gets its other part underneath.</li>
-          <li><b>Group:</b> columns with the same group name get a shared header above them. Blank means none.</li>
-          <li><b>Trends:</b> pick a date field on Detail, then tick trend columns or add a trend line under each number. For a trend over more dates than the table reports, such as 6 weeks for a 1-week table, see "Trends with two date ranges" in How to use Totals Table, linked at the top.</li>
-          <li><b>Row details:</b> pick what a row's panel shows. A text field picked there no longer makes rows of its own, so rows that differ only by it combine, each number by its own total rule; averages and distinct counts can't be combined and stay blank on those rows.</li>
-          <li><b>Header from parameter:</b> "Auto" links a column to the parameter with the same name, or to one with a dotted prefix such as "east.Column 1". It can't see your calculations, so if a field uses a differently named parameter, choose it here. When several prefixed sets fit, pick one column's parameter and the other columns follow that prefix.</li>
-          <li><b>Total:</b> "Auto" follows the imported rules. Without one, sums and counts add up and minimums and maximums carry over; anything else (averages, calculations such as ratios, distinct counts, medians) shows "Not set" until you choose, because adding those up gives a wrong number. "Average of rows" averages the rows shown, each counting once, which isn't always Tableau's own overall average. A total chosen here stays the same whichever field a parameter shows.</li>
-          <li><b>Hide when:</b> hides the column while a parameter has one of the listed values.</li>
-          <li><b>Hidden:</b> hidden when the table opens.</li>
-        </ul>
+        </div>
       </details>
-      <fieldset id="splitBox">
-        <legend>Split rows by</legend>
-        <p class="muted small">Put a field such as Segment on the sheet and pick it here: its rows roll up into one row each, and a chart column shows each row's mix. Every number column totals its split rows by its own rule; a column that can't roll up (an average, a count, a distinct count, a median) stays blank. Rows sort by one value's share. Hover a chart for its breakdown.</p>
-        <div class="splitgrid">
-          <label class="field">Field <select id="splitField"><option value="">None</option></select></label>
-          <label class="field">Chart <select id="splitChart"><option value="pie">Pie</option><option value="bar">100% bar</option></select></label>
-          <label class="field">Split this number (one that adds up) <select id="splitMeasure"></select></label>
-          <label class="field">Sort by share of <select id="splitSortBy"></select></label>
+      <details class="sect">
+        <summary>Values shown last <em id="st-last"></em></summary>
+        <div>
+<p class="muted small">Optional. Catch-all values like "Other" or "Unknown" sort after everything else in their column, in the text columns on the left that set the default order, so a region called "Unknown" comes last and "Texas Other" comes last among the Texas cities. Values match as whole words, ignoring case. Once someone sorts, they sort like every other row unless the box below is ticked.</p>
+        <label class="field">Values <input type="text" id="lastValues" size="36" placeholder="e.g. Other, Unknown"></label>
+        <label class="check"><input type="checkbox" id="lastAlways"> Keep them last even when the table is sorted</label>
         </div>
-        <p class="muted small" id="splitNote" role="status"></p>
-      </fieldset>
-      <fieldset id="scopeBox">
-        <legend>Rows the numbers count</legend>
-        <p class="muted small">To show a trend over more dates than the table reports, keep the extra dates on the sheet and mark the reported rows with a True/False or Current field, such as <code>[Order Date] &gt;= [Start Date] AND [Order Date] &lt;= [End Date]</code>. Put it on Detail and pick it here: number columns, totals and the split's chart count only those rows, and a row with none of them is left out. Trends use all rows, or the ones picked under Trends → Trend rows.</p>
-        <div class="splitgrid">
-          <label class="field">Count <select id="scopeField"><option value="">All rows on the sheet</option></select></label>
-        </div>
-        <p class="muted small" id="scopeNote" role="status"></p>
-      </fieldset>
-      <fieldset id="trendBox">
-        <legend>Trends</legend>
-        <p class="muted small">Put a date field, such as MONTH(Order Date) or a Week of field, on Detail and pick it here. Then show trends as columns of their own, as a line under number columns, or both. Sums add up per period; ratios are worked out from their parts. Hover a trend for its periods.</p>
-        <div class="splitgrid">
-          <label class="field">Date field <select id="trendField"><option value="">None</option></select></label>
-          <label class="field">Trend rows <select id="trendWindow"><option value="">All rows on the sheet</option></select></label>
-          <label class="field">Chart <select id="trendChart"><option value="line">Line</option><option value="cols">Columns</option></select></label>
-          <label class="field">Periods with no value <select id="trendEmpty"><option value="">Leave a gap</option><option value="zero">Show as 0</option></select></label>
-          <label class="field">Scale <select id="trendScale"><option value="">Each row on its own scale</option><option value="shared">One scale for all rows</option></select></label>
-          <label class="field">Trend columns sort by <select id="trendSortBy"><option value="">The latest period</option><option value="change">The change over the range</option></select></label>
-        </div>
-        <div class="field" role="group" aria-labelledby="trendColsLbl"><span id="trendColsLbl">Trend columns</span> <span class="muted small">Each adds a column; rename it from its menu.</span><div id="trendCols" class="chklist"></div></div>
-        <div class="field"><span>Trend lines under columns</span> <span class="muted small">Or pick Trend as a Second or Third line in the list below.</span>
-          <div><button type="button" id="trendLinesAdd" class="btn">Add under every sum or ratio column</button> <button type="button" id="trendLinesOff" class="btn">Remove all trend lines</button></div></div>
-        <div class="field" role="group" aria-labelledby="chgLbl"><span id="chgLbl">Change over the trend</span> <span class="muted small">An arrow and a percentage, such as ▲ 12%.</span></div>
-        <label class="check"><input type="checkbox" id="trendBeside"> Show it beside each trend line under a column (not in trend columns)</label>
-        <p class="muted small">Or pick Change as a Second or Third line in the list below. A trend that starts at 0 has no percentage, so its change is blank.</p>
-        <div class="splitgrid">
-          <label class="field">Compare <select id="trendChange"><option value="">The first period with the latest</option><option value="step">The period before with the latest</option></select></label>
-        </div>
-        <div class="splitgrid" id="trendTones"></div>
-        <p class="muted small" id="trendNote" role="status"></p>
-      </fieldset>
-      <fieldset id="detailBox">
-        <legend>Row details</legend>
-        <p class="muted small">Adds a › button to each row that opens a panel beside the table with more about that row: extra fields, a breakdown and its larger charts. Fields picked here leave the table and show only in the panel. They need to be on Detail.</p>
-        <label class="check"><input type="checkbox" id="detailsOn"> Let people open a row's details</label>
-        <div class="field" role="group" aria-labelledby="detailLbl"><span id="detailLbl">Extra fields</span><div id="detailFields" class="chklist"></div></div>
-        <div class="splitgrid">
-          <label class="field">Break the row down by <select id="detailBy"><option value="">None</option></select></label>
-        </div>
-        <p class="muted small" id="detailNote" role="status"></p>
-      </fieldset>
-      <div class="fillparts">
-        <button type="button" id="partsBtn" class="btn">Show ratio parts under ratio columns</button>
-        <span id="partsAsk" hidden><label>Your ratio columns share this field: <select id="partsShared"></select></label> <button type="button" id="partsFill" class="btn">Fill in</button> <button type="button" id="partsCancel" class="btn">Cancel</button></span>
-      </div>
-      <p class="small" id="legacyTotals" hidden><label><input type="checkbox" id="safeTotals"> Leave a total blank until it's chosen when Totals Table can't tell how a column totals (recommended).</label> <span class="muted">This table was set up before 1.8.1, when those columns totaled as a Sum. Tick this to leave them blank instead.</span></p>
-      <p class="muted small" id="noParams" hidden>This workbook has no parameters, so the settings that use them (Header from parameter, Hide when) are not shown.</p>
-      <p class="muted small" id="colNote" role="status"></p>
-      <datalist id="groupList"></datalist>
-      <table class="cols">
-        <thead><tr><th>Field</th><th>Header</th><th>Group</th><th class="pcol">Header from parameter</th><th>Total</th><th>Link</th><th class="pcol">Hide when</th><th>Hidden</th></tr></thead>
-        <tbody id="colRows"></tbody>
-      </table>
-    </section>
-
-    <section id="tab-formatting" role="tabpanel" hidden>
-      <p class="muted small">Color number columns by thresholds, a color scale or data bars, and text columns by value.</p>
-      <details class="help">
-        <summary>About colors and symbols</summary>
-        <ul class="muted small">
-          <li><b>Colors by value:</b> for example Same Day in red and Standard Class in green.</li>
-          <li><b>Colorblind-safe:</b> the threshold colors stay distinct for common types of color blindness.</li>
-          <li><b>Symbols:</b> thresholds show ✓ ! ✕. Leave symbols on so the meaning never depends on color alone.</li>
-          <li><b>Flag duplicates:</b> marks values that appear more than once with their count, such as ×2.</li>
-        </ul>
       </details>
-      <div class="legend" aria-hidden="true">
-        <span class="sw sw-good">✓ On target</span><span class="sw sw-warn">! Watch</span><span class="sw sw-bad">✕ Off target</span>
-      </div>
-      <table class="cols cf">
-        <thead><tr><th>Column</th><th>Style</th><th>Settings</th></tr></thead>
-        <tbody id="cfRows"></tbody>
-      </table>
-    </section>
-
-    <section id="tab-style" role="tabpanel" hidden>
-      <p class="muted small">The look of the whole table. Every setting starts at the original design, so nothing changes until you set it. Colors warn when text would be hard to read. Excel downloads follow the colors, bold and number formats; text size and row height are screen only.</p>
-      <div class="stylegrid">
-        <fieldset>
-          <legend>Text and spacing</legend>
-          <label class="field">Text size <select id="stSize"><option value="small">Small</option><option value="normal">Normal</option><option value="large">Large</option></select></label>
-          <label class="field">Row height <select id="stDensity"><option value="compact">Compact</option><option value="normal">Normal</option><option value="roomy">Roomy</option><option value="tall">Tall</option><option value="custom">Custom</option></select></label>
-          <label class="field" id="stRowPxWrap" hidden>Pixels <input type="number" id="stRowPx" min="40" max="200" step="1" aria-describedby="stRowNote"></label>
-          <p class="muted small" id="stRowNote" role="status"></p>
-          <div class="field">Text color <div class="colorctl" data-k="text" data-pal="text"></div></div>
-        </fieldset>
-        <fieldset>
-          <legend>Headers</legend>
-          <div class="field">Background <div class="colorctl" data-k="headBg" data-pal="bg"></div></div>
-          <div class="field">Text color <div class="colorctl" data-k="headText" data-pal="text"></div></div>
-          <label class="check"><input type="checkbox" id="stHeadBold"> Bold</label>
-          <label class="check"><input type="checkbox" id="stHeadWrap"> Wrap long names onto two lines</label>
-        </fieldset>
-        <fieldset>
-          <legend>Lines and shading</legend>
-          <label class="field">Lines <select id="stLines"><option value="both">Rows and columns</option><option value="horizontal">Rows only</option><option value="vertical">Columns only</option><option value="none">None</option></select></label>
-          <label class="check"><input type="checkbox" id="stBanding"> Shade every other row</label>
-        </fieldset>
-        <fieldset>
-          <legend>Totals and subtotals</legend>
-          <div class="field">Totals background <div class="colorctl" data-k="totBg" data-pal="bg"></div></div>
-          <label class="check"><input type="checkbox" id="stTotBold"> Bold totals</label>
-          <div class="field">Subtotal background <div class="colorctl" data-k="subBg" data-pal="bg"></div></div>
-          <label class="check"><input type="checkbox" id="stSubBold"> Bold subtotals</label>
-        </fieldset>
-        <fieldset>
-          <legend>Numbers and accent</legend>
-          <label class="field">Negative numbers <select id="stNeg"><option value="">As Tableau formats them</option><option value="minus">-1,234</option><option value="parens">(1,234)</option><option value="red">-1,234 in red</option><option value="redparens">(1,234) in red</option></select></label>
-          <div class="field">Accent (selection, links) <div class="colorctl" data-k="accent" data-pal="accent"></div></div>
-        </fieldset>
-      </div>
-      <div class="buttons"><button type="button" id="stReset" class="btn">Reset table style to the original</button></div>
-      <h2 class="sub">Chart colors</h2>
-      <p class="muted small">For the chart column made by Split rows by, and for trends. Totals Table can't read your workbook's color palettes, so import them from your Tableau Preferences.tps file (in My Tableau Repository), paste color codes, or keep the default. Pin a color to a value to keep it whatever the palette.</p>
-      <div class="ccpal"><span id="ccChips" class="ccchips" aria-label="Palette colors"></span> <span id="ccName" class="muted small"></span></div>
-      <div class="buttons ccbtns">
-        <button type="button" id="ccImport" class="btn">Import palette file…</button>
-        <input type="file" id="ccFile" accept=".tps,.xml" hidden>
-        <label id="ccPickWrap" hidden>Palette <select id="ccPick"></select></label>
-        <button type="button" id="ccDefault" class="btn">Use the default colors</button>
-      </div>
-      <label class="field">Or paste color codes <input type="text" id="ccPaste" placeholder="#4E79A7, #F28E2B, …" size="44"> <button type="button" id="ccPasteApply" class="btn">Use these</button></label>
-      <div class="field">Trend color <input type="color" id="ccTrend" aria-label="Trend color"> <button type="button" id="ccTrendReset" class="btn">Use the first chart color</button> <span id="ccTrendNote" class="muted small"></span></div>
-      <p class="muted small" id="ccNote" role="status"></p>
-      <table class="cols" id="ccPinTable" hidden>
-        <thead><tr><th>Value</th><th>Color</th><th>Pinned</th></tr></thead>
-        <tbody id="ccPins"></tbody>
-      </table>
-      <h2 class="sub">Column overrides</h2>
-      <p class="muted small">Optional, per column. "As Tableau" keeps the format from the worksheet. Units: K, M and B divide by a thousand, million and billion; Auto picks one from the column's largest value. A % of total or % of group in use, as a column or a line, has its own row for decimals.</p>
-      <table class="cols">
-        <thead><tr><th>Field</th><th>Align</th><th>Bold</th><th>Number style</th><th>Decimals</th><th>Units</th><th>Negatives</th></tr></thead>
-        <tbody id="fmtRows"></tbody>
-      </table>
-    </section>
-
-    <section id="tab-rules" role="tabpanel" hidden>
-      <div id="rulesStatus" class="note"></div>
+      <details class="sect">
+        <summary>Totals rules file (advanced) <em id="st-rules"></em></summary>
+        <div>
+          <p class="muted small">Sets how many columns total at once. A total chosen on a column always wins.</p>
+<div id="rulesStatus" class="note"></div>
       <div class="buttons">
         <button type="button" id="rulesImport" class="btn">Import rules file…</button><input type="file" id="rulesFile" accept=".json,application/json" hidden>
         <button type="button" id="rulesExport" class="btn">Download current rules</button>
@@ -244,43 +103,188 @@
         <button type="button" id="rulesApply" class="btn">Use pasted rules</button>
       </details>
       <div id="rulesError" class="note error" hidden></div>
+        </div>
+      </details>
+      <details class="sect" id="legacyTotals" open hidden>
+        <summary>Tables set up before 1.8.1 <em id="st-legacy"></em></summary>
+        <div><p class="small"><label><input type="checkbox" id="safeTotals"> Leave a total blank until it's chosen when Totals Table can't tell how a column totals (recommended).</label> <span class="muted">This table was set up before 1.8.1, when those columns totaled as a Sum. Tick this to leave them blank instead.</span></p></div>
+      </details>
     </section>
-
-    <section id="tab-download" role="tabpanel" hidden>
-      <fieldset>
-        <legend>Formats</legend>
-        <label class="radio"><input type="radio" name="formats" value="excel"> Excel only (one click)</label>
-        <label class="radio"><input type="radio" name="formats" value="csv"> CSV only (one click)</label>
-        <label class="radio"><input type="radio" name="formats" value="both"> Both (the download icon opens a menu)</label>
-      </fieldset>
-      <fieldset>
-        <legend>Contents</legend>
-        <p class="muted small">Downloads use the visible columns, in order, with the current sort and filters. Values are plain numbers with formatting, never formulas.</p>
-        <p class="muted small">CSV is always raw data: every row, no totals or subtotals. Collapsed groups on screen never hide rows from a download.</p>
-        <label class="check"><input type="checkbox" id="excelTotals"> Include the totals row in Excel</label>
-        <label class="check"><input type="checkbox" id="infoSheet"> Add a "Download info" tab to Excel files, listing the layout, rows shown, table filters, search, Keep only and Exclude, top or bottom N, sort and subtotals</label>
-        <label class="check"><input type="checkbox" id="subtotals"> Include subtotal rows in Excel when the table is subtotalled, grouped so they can be collapsed and expanded in Excel</label>
-      </fieldset>
-      <fieldset>
-        <legend>File name</legend>
-        <label class="field">Template <input type="text" id="filename" size="44"></label>
+    <section id="tab-charts" aria-label="Charts and details" hidden>
+      <details class="sect" open>
+        <summary>Trends <em id="st-trend"></em></summary>
+        <div>
+          <p class="muted small">Put a date field, such as MONTH(Order Date) or a Week of field, on Detail and pick it here. Then choose which numbers get a trend. Sums add up per period; ratios are worked out from their parts. Hover a trend for its periods.</p>
+          <label class="field">Date field <select id="trendField"><option value="">None</option></select></label>
+          <div id="trendBody">
+            <div class="buttons"><button type="button" id="trendLinesAdd" class="btn">Add under every sum or ratio column</button> <button type="button" id="trendLinesOff" class="btn">Remove all trend lines</button></div>
+            <table class="cols trendgrid"><thead><tr><th>Number</th><th>Line under it</th><th>Column of its own</th><th>Good direction</th></tr></thead><tbody id="trendCols"></tbody></table>
+          <label class="check"><input type="checkbox" id="trendBeside"> Show the change beside each trend line, such as ▲ 12% (not in trend columns)</label>
+            <p class="muted small">Or pick Change as a Second or Third line in a column's settings. A trend that starts at 0 has no percentage, so its change is blank. Good direction colors the change's arrow, so it can be set once a number shows a change.</p>
+            <div class="field">Trend color <input type="color" id="ccTrend" aria-label="Trend color"> <button type="button" id="ccTrendReset" class="btn">Use the first chart color</button> <span id="ccTrendNote" class="muted small"></span></div>
+            <details class="sect sub"><summary>More trend options <em id="st-tmore"></em></summary><div class="splitgrid">
+              <label class="field">Chart <select id="trendChart"><option value="line">Line</option><option value="cols">Columns</option></select></label>
+              <label class="field">Periods with no value <select id="trendEmpty"><option value="">Leave a gap</option><option value="zero">Show as 0</option></select></label>
+              <label class="field">Scale <select id="trendScale"><option value="">Each row on its own scale</option><option value="shared">One scale for all rows</option></select></label>
+              <label class="field">Change compares <select id="trendChange"><option value="">The first period with the latest</option><option value="step">The period before with the latest</option></select></label>
+              <label class="field">Trend columns sort by <select id="trendSortBy"><option value="">The latest period</option><option value="change">The change over the range</option></select></label>
+            </div></details>
+          </div>
+          <p class="muted small" id="trendNote" role="status"></p>
+        </div>
+      </details>
+      <details class="sect" open>
+        <summary>Row details <em id="st-details"></em></summary>
+        <div>
+          <p class="muted small">Adds a › button to each row that opens a panel beside the table with more about that row.</p>
+          <label class="check"><input type="checkbox" id="detailsOn"> Let people open a row's details</label>
+          <div id="detailBody">
+            <label class="field">Break each row down by <select id="detailBy"><option value="">None</option></select></label>
+            <p class="muted small">Pick a field, such as Segment, to list the row's numbers for each of its values. This is the main part of the panel. Fields used here need to be on Detail.</p>
+            <div class="field" role="group" aria-labelledby="detailLbl"><span id="detailLbl">Also show</span><div id="detailFields" class="chklist"></div></div>
+          </div>
+          <p class="muted small" id="detailNote" role="status"></p>
+        </div>
+      </details>
+      <details class="sect">
+        <summary>Split rows into a chart <em id="st-split"></em></summary>
+        <div>
+          <p class="muted small">Put a field such as Segment on the sheet and pick it here: its rows roll up into one row each, and a chart column shows each row's mix. Every number column totals its split rows by its own rule; a column that can't roll up (an average, a count, a distinct count, a median) stays blank. Rows sort by one value's share. Hover a chart for its breakdown.</p>
+          <label class="field">Field <select id="splitField"><option value="">None</option></select></label>
+          <div class="splitgrid" id="splitBody">
+            <label class="field">Chart <select id="splitChart"><option value="pie">Pie</option><option value="bar">100% bar</option></select></label>
+            <label class="field">Split this number (one that adds up) <select id="splitMeasure"></select></label>
+            <label class="field">Sort by share of <select id="splitSortBy"></select></label>
+          </div>
+          <p class="muted small" id="splitNote" role="status"></p>
+        </div>
+      </details>
+      <details class="sect">
+        <summary>Two date ranges (advanced) <em id="st-two"></em></summary>
+        <div>
+          <p class="muted small">To show a trend over more dates than the table reports, keep the extra dates on the sheet and mark the reported rows with a True/False or Current field, such as <code>[Order Date] &gt;= [Start Date] AND [Order Date] &lt;= [End Date]</code>. Put it on Detail and pick it here: number columns, totals and the split's chart count only those rows, and a row with none of them is left out. Trends use all rows, or the ones picked under Trend rows.</p>
+          <div class="splitgrid">
+            <label class="field">Rows the numbers count <select id="scopeField"><option value="">All rows on the sheet</option></select></label>
+            <label class="field">Trend rows <select id="trendWindow"><option value="">All rows on the sheet</option></select></label>
+          </div>
+          <p class="small"><b>Example:</b> a viewer picks one week, December 8 to 14, and the trend should show the 6 weeks up to it.</p>
+          <table class="cols small"><thead><tr><th>Setting</th><th>Field picked</th><th>What it covers</th></tr></thead><tbody>
+            <tr><td>Rows the numbers count</td><td>In range</td><td>Sales and its total: December 8 to 14</td></tr>
+            <tr><td>Trend rows</td><td>Trend weeks</td><td>The trend: November 3 to December 14</td></tr>
+          </tbody></table>
+          <p class="muted small">The sheet's own filter has to let both ranges through. "Trends with two date ranges" in How to use Totals Table, linked at the top, has the calculations step by step.</p>
+          <p class="muted small" id="scopeNote" role="status"></p>
+        </div>
+      </details>
+    </section>
+    <section id="tab-viewers" aria-label="Viewers" hidden>
+      <details class="sect" open>
+        <summary>Filters and search <em id="st-filters"></em></summary>
+        <div>
+          <div class="splitgrid"><label class="field">Filter row under the headers <select id="showFilters"><option value="">Off</option><option value="type">Type to filter</option><option value="list">Type, or pick from a list of values</option></select></label>
+          <label class="field">Text filters match <select id="filterMode"><option value="contains">Contains</option><option value="startswith">Starts with</option><option value="exact">Exactly</option></select></label></div>
+          <p class="muted small">Date columns always get a date range. For a date that comes from a calculation, such as a week start date, set its level under Columns.</p>
+          <label class="check"><input type="checkbox" id="showSearch"> Show a search box</label>
+        </div>
+      </details>
+      <details class="sect" open>
+        <summary>What viewers can change <em id="st-perm"></em></summary>
+        <div>
+          <label class="check"><input type="checkbox" id="allowViewerLayout"> Let viewers arrange the table and save layouts</label>
+          <p class="muted small">Move, hide, resize, rename and freeze columns; add subtotals, Top N and calculation columns; hide formatting. Saved in their own browser.</p>
+          <label class="check"><input type="checkbox" id="viewerWeights"> Also let them total a column as a weighted average (they pick the weight column in the column menu)</label>
+        </div>
+      </details>
+      <details class="sect">
+        <summary>Tooltips <em id="st-tip"></em></summary>
+        <div>
+          <label class="check"><input type="checkbox" id="showTooltips"> Show Tableau tooltips on hover</label>
+        </div>
+      </details>
+      <details class="sect" open>
+        <summary>Downloads <em id="st-dl"></em></summary>
+        <div>
+          <label class="field">Formats <select id="formats"><option value="excel">Excel only (one click)</option><option value="csv">CSV only (one click)</option><option value="both">Both (the download icon opens a menu)</option></select></label>
+          <p class="muted small">Downloads use the visible columns, in order, with the current sort and filters. Values are plain numbers with formatting, never formulas. CSV is always raw data: every row, no totals or subtotals. Collapsed groups on screen never hide rows from a download.</p>
+<label class="check"><input type="checkbox" id="excelTotals"> Include the totals row in Excel</label>
+<label class="check"><input type="checkbox" id="infoSheet"> Add a "Download info" tab to Excel files, listing the layout, rows shown, table filters, search, Keep only and Exclude, top or bottom N, sort and subtotals</label>
+<label class="check"><input type="checkbox" id="subtotals"> Include subtotal rows in Excel when the table is subtotalled, grouped so they can be collapsed and expanded in Excel</label>
+<label class="field">File name <input type="text" id="filename" size="44"></label>
         <p class="muted small">Tokens: {sheet} {date} {time} {param:Parameter Name}. Preview: <code id="filePreview"></code></p>
-      </fieldset>
+        </div>
+      </details>
+    </section>
+    <section id="tab-appearance" aria-label="Table appearance" hidden>
+      <p class="muted small">The look of the whole table. Colors warn when text would be hard to read. Excel downloads follow the colors, bold and number formats; text size and row height are screen only.</p>
+      <details class="sect" open>
+        <summary>Text and rows <em id="st-text"></em></summary>
+        <div>
+          <div class="splitgrid"><label class="field">Text size <select id="stSize"><option value="small">Small</option><option value="normal">Normal</option><option value="large">Large</option></select></label>
+          <label class="field">Row height <select id="stDensity"><option value="compact">Compact</option><option value="normal">Normal</option><option value="roomy">Roomy</option><option value="tall">Tall</option><option value="custom">Custom</option></select></label>
+          <label class="field" id="stRowPxWrap" hidden>Pixels <input type="number" id="stRowPx" min="40" max="200" step="1" aria-describedby="stRowNote"></label></div>
+          <p class="muted small" id="stRowNote" role="status"></p>
+          <div class="splitgrid"><label class="field">Lines <select id="stLines"><option value="both">Rows and columns</option><option value="horizontal">Rows only</option><option value="vertical">Columns only</option><option value="none">None</option></select></label>
+          <label class="field">Negative numbers <select id="stNeg"><option value="">As Tableau formats them</option><option value="minus">-1,234</option><option value="parens">(1,234)</option><option value="red">-1,234 in red</option><option value="redparens">(1,234) in red</option></select></label></div>
+          <label class="check"><input type="checkbox" id="stBanding"> Shade every other row</label>
+          <div class="field">Text color <div class="colorctl" data-k="text" data-pal="text"></div></div>
+          <div class="field">Accent (selection, links) <div class="colorctl" data-k="accent" data-pal="accent"></div></div>
+        </div>
+      </details>
+      <details class="sect" open>
+        <summary>Headers <em id="st-head"></em></summary>
+        <div>
+          <div class="field">Background <div class="colorctl" data-k="headBg" data-pal="bg"></div></div>
+          <div class="field">Text color <div class="colorctl" data-k="headText" data-pal="text"></div></div>
+          <label class="check"><input type="checkbox" id="stHeadBold"> Bold</label>
+          <label class="check"><input type="checkbox" id="stHeadWrap"> Wrap long names onto two lines</label>
+        </div>
+      </details>
+      <details class="sect" open>
+        <summary>Totals and subtotals <em id="st-tot"></em></summary>
+        <div>
+          <div class="field">Totals background <div class="colorctl" data-k="totBg" data-pal="bg"></div></div>
+          <label class="check"><input type="checkbox" id="stTotBold"> Bold totals</label>
+          <div class="field">Subtotal background <div class="colorctl" data-k="subBg" data-pal="bg"></div></div>
+          <label class="check"><input type="checkbox" id="stSubBold"> Bold subtotals</label>
+        </div>
+      </details>
+      <div class="buttons"><button type="button" id="stReset" class="btn">Reset table style to the original</button></div>
+      <details class="sect">
+        <summary>Chart colors <em id="st-cc"></em></summary>
+        <div>
+          <p class="muted small">For the chart column made by Split rows into a chart, and for trends without a color of their own. Totals Table can't read your workbook's color palettes, so import them from your Tableau Preferences.tps file (in My Tableau Repository), paste color codes, or keep the default. Pin a color to a value to keep it whatever the palette.</p>
+      <div class="ccpal"><span id="ccChips" class="ccchips" aria-label="Palette colors"></span> <span id="ccName" class="muted small"></span></div>
+      <div class="buttons ccbtns">
+        <button type="button" id="ccImport" class="btn">Import palette file…</button>
+        <input type="file" id="ccFile" accept=".tps,.xml" hidden>
+        <label id="ccPickWrap" hidden>Palette <select id="ccPick"></select></label>
+        <button type="button" id="ccDefault" class="btn">Use the default colors</button>
+      </div>
+      <label class="field">Or paste color codes <input type="text" id="ccPaste" placeholder="#4E79A7, #F28E2B, …" size="44"> <button type="button" id="ccPasteApply" class="btn">Use these</button></label>
+      <p class="muted small" id="ccNote" role="status"></p>
+      <table class="cols" id="ccPinTable" hidden>
+        <thead><tr><th>Value</th><th>Color</th><th>Pinned</th></tr></thead>
+        <tbody id="ccPins"></tbody>
+      </table>
+        </div>
+      </details>
     </section>
   </main>
+  </div>
 
   <footer>
     <span id="msg" class="muted" role="status"></span>
     <span class="spacer"></span>
     <button type="button" id="cancel" class="btn">Cancel</button>
-    <button type="button" id="save" class="btn primary">Save</button>
+    <button type="button" id="apply" class="btn">Apply</button>
+    <button type="button" id="save" class="btn primary">Save and close</button>
   </footer>
 
   <script src="lib/tableau.extensions.1.latest.min.js"></script>
-  <script src="src/boot.js?v=202612232100"></script>
-  <script src="src/rules.js?v=202612232100"></script>
-  <script src="src/exporter.js?v=202612232100"></script>
-  <script src="src/table.js?v=202612232100"></script>
-  <script src="src/format.js?v=202612232100"></script>
+  <script src="src/boot.js?v=202612282100"></script>
+  <script src="src/rules.js?v=202612282100"></script>
+  <script src="src/exporter.js?v=202612282100"></script>
+  <script src="src/table.js?v=202612282100"></script>
+  <script src="src/format.js?v=202612282100"></script>
 </body>
 </html>

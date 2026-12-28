@@ -2,6 +2,24 @@
 
 All notable changes to Totals Table. Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH, where a patch fixes bugs, a minor version adds features without breaking anything, and a major version changes something existing (read its notes before updating). The version in use shows when hovering the info icon in the table's toolbar.
 
+## 1.13.0 (2026-12-28)
+
+**Changed**
+- The Format window is organized by what you're setting, in five sections: Columns, Totals and layout, Charts and details, Viewers and Table appearance. Every setting is still there, and saved settings carry over unchanged.
+- Columns shows one column at a time with everything about it in one place: header, total, number format, color, lines, trend and more. The list says how each column is set up, and links jump to a part of its settings.
+- Trends list each number with whether it gets a line under it, a column of its own, and which direction is good.
+- Settings you don't use stay folded, and each heading says what is on. Two date ranges has an example.
+- Format opens on Columns the first time, then on the section you used last.
+- The filter row and its value lists are one choice: Off, Type to filter, or Type, or pick from a list of values.
+- A column's menu groups its actions under Sort, Arrange, Calculate and Column options, and the Layouts button says Layouts.
+
+**Added**
+- Apply saves and updates the table while Format stays open. Cancel then drops only the changes made after it.
+
+**Fixed**
+- If saving fails, Format says so and keeps your changes.
+- A date level set for a field that is off the sheet for now is kept.
+
 ## 1.12.1 (2026-12-23)
 
 **Fixed**
