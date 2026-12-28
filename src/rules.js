@@ -217,6 +217,16 @@
     return safe ? fromSpec(safe, 'default') : { type: 'none', source: 'default', unset: true };
   }
 
+  // Why a column totals the way it does, in words an author knows.
+  function whyTotal(t, rulesDoc) {
+    if (t.source === 'override') return 'set for this column';
+    const n = t.source === 'rule' ? Number(String(t.label).replace(/\D/g, '')) : 0;
+    const w = n && rulesDoc && rulesDoc.rules && rulesDoc.rules[n - 1] ? rulesDoc.rules[n - 1].when : null;
+    if (!w) return 'automatic';
+    const k = ['equals', 'startsWith', 'endsWith', 'contains'].find(x => w[x] != null);
+    return 'set by your rule for' + { equals: '', startsWith: ' names starting with', endsWith: ' names ending with', contains: ' names containing' }[k] + ' "' + String(w[k]).trim() + '"';
+  }
+
   function describeTotal(t, columns) {
     const nameOf = k => { const c = columns.find(x => x.key === k); return c ? c.name : k; };
     if (t.unset) return 'Not set';
@@ -517,6 +527,7 @@
     settingsSizeNote,
     resolveTotal,
     describeTotal,
+    whyTotal,
     computeTotal,
     parseFormatted,
     localeOf,

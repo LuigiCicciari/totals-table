@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Totals Table: Format</title>
-  <link rel="stylesheet" href="css/format.css?v=202612282100">
+  <link rel="stylesheet" href="css/format.css?v=202612290100">
 </head>
 <body>
   <header>
@@ -51,13 +51,15 @@
         <div>
           <label class="field">Place <select id="subtotalsPos"><option value="above">Above their rows</option><option value="below">Below their rows</option></select></label>
           <label class="check"><input type="checkbox" id="skipSingle"> Leave out a subtotal row when its group has only one row (it would repeat that row)</label>
-          <p class="muted small">Add subtotals from a text column's menu in the table: Subtotal by this column.</p>
+          <div id="collapseBox"></div>
+          <p class="muted small">Add subtotals from a text column's menu in the table: Subtotal by this column. Each one can then start collapsed for viewers.</p>
         </div>
       </details>
       <details class="sect" open>
         <summary>Keep columns in view <em id="st-freeze"></em></summary>
         <div>
-          <label class="field">Freeze <select id="freeze"><option value="auto">Parameter columns (else leading text columns)</option><option value="0">Nothing</option><option value="1">First column</option><option value="2">First 2 columns</option><option value="3">First 3 columns</option><option value="4">First 4 columns</option><option value="5">First 5 columns</option><option value="6">First 6 columns</option></select></label>
+          <label class="field">Freeze <select id="freeze"><option value="auto">Automatic</option><option value="0">Nothing</option><option value="1">First column</option><option value="2">First 2 columns</option><option value="3">First 3 columns</option><option value="4">First 4 columns</option><option value="5">First 5 columns</option><option value="6">First 6 columns</option></select></label>
+          <p class="muted small">Automatic freezes the columns a parameter switches or, if there are none, the text columns at the left.</p>
         </div>
       </details>
       <details class="sect">
@@ -191,7 +193,7 @@
         <summary>What viewers can change <em id="st-perm"></em></summary>
         <div>
           <label class="check"><input type="checkbox" id="allowViewerLayout"> Let viewers arrange the table and save layouts</label>
-          <p class="muted small">Move, hide, resize, rename and freeze columns; add subtotals, Top N and calculation columns; hide formatting. Saved in their own browser.</p>
+          <p class="muted small">Move, hide, resize, rename and freeze columns; add subtotals, Top N and calculation columns; hide colors. Undo steps back through their changes. Saved in their own browser.</p>
           <label class="check"><input type="checkbox" id="viewerWeights"> Also let them total a column as a weighted average (they pick the weight column in the column menu)</label>
         </div>
       </details>
@@ -281,10 +283,10 @@
   </footer>
 
   <script src="lib/tableau.extensions.1.latest.min.js"></script>
-  <script src="src/boot.js?v=202612282100"></script>
-  <script src="src/rules.js?v=202612282100"></script>
-  <script src="src/exporter.js?v=202612282100"></script>
-  <script src="src/table.js?v=202612282100"></script>
-  <script src="src/format.js?v=202612282100"></script>
+  <script src="src/boot.js?v=202612290100"></script>
+  <script src="src/rules.js?v=202612290100"></script>
+  <script src="src/exporter.js?v=202612290100"></script>
+  <script src="src/table.js?v=202612290100"></script>
+  <script src="src/format.js?v=202612290100"></script>
 </body>
 </html>

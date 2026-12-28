@@ -37,7 +37,7 @@
     const set = (id, plain) => put(id, plain ? 'Default' : 'Changed', !plain);
     const t = cfg.totals, tr = cfg.trend, st = cfg.style, cc = cfg.chartColors, n = cfg.rules && cfg.rules.doc ? cfg.rules.doc.rules.length : 0;
     put('totals', t.show ? 'On, at the ' + t.location : 'Off', t.show);
-    set('sub', t.subtotals !== 'below' && !t.skipSingle);
+    set('sub', t.subtotals !== 'below' && !t.skipSingle && !levelKeys().some(k => (cfg.layout.collapseLevels || []).includes(k)));
     if (cfg.layout.freeze === 'auto') set('freeze', true); else put('freeze', txt('freeze'), true);
     put('none', cfg.autoHideNone ? 'Hidden' : 'Shown', cfg.autoHideNone);
     set('null', same(cfg.nullText, D.nullText, ['string', 'number', 'date']));
@@ -45,7 +45,7 @@
     put('rules', n ? n + (n === 1 ? ' rule' : ' rules') : 'None', n);
     put('legacy', cfg.totalsDefaults === 'safe' ? 'On' : 'Off', cfg.totalsDefaults === 'safe');
     const nums = cols.filter(c => c.isNum), withTrend = nums.filter(c => hasTrend(c)).length;
-    put('trend', tr.field ? 'On: ' + withTrend + ' of ' + nums.length + (nums.length === 1 ? ' number' : ' numbers') : 'Off', tr.field);
+    put('trend', !tr.field ? 'Off' : !withTrend ? 'No numbers picked yet' : 'On: ' + withTrend + ' of ' + nums.length + (nums.length === 1 ? ' number' : ' numbers'), tr.field && withTrend);
     set('tmore', tr.chart !== 'cols' && !tr.empty && !tr.scale && !tr.change && !tr.sortBy);
     put('details', cfg.details.on ? 'On' + (cfg.details.by ? ', by ' + nameOf(cfg.details.by) : '') : 'Off', cfg.details.on);
     put('split', cfg.split.field ? 'On: ' + nameOf(cfg.split.field) : 'Off', cfg.split.field);
@@ -68,6 +68,15 @@
     if (!was || at.isConnected) return;
     const x = Array.from(document.querySelectorAll('main button, main input, main select, main summary')).find(e => sig(e) === was) || (at.dataset.n != null && document.querySelector('#cfRows [data-k="tvAdd"]'));
     if (x) x.focus({ preventScroll: true });
+  }
+
+  // ---------- subtotal levels that start collapsed ----------
+
+  function levelKeys() { return cfg.layout.groupBy ? [].concat(cfg.layout.groupBy) : []; }
+
+  function renderLevels() {
+    const on = cfg.layout.collapseLevels || [];
+    $('collapseBox').innerHTML = levelKeys().map(k => { const c = cols.find(x => x.key === k); return `<label class="check"><input type="checkbox" value="${esc(k)}"${on.includes(k) ? ' checked' : ''}> Start with ${esc(c ? titleOf(c) : nameOf(k))} collapsed</label>`; }).join('');
   }
 
   // ---------- display + download ----------
@@ -106,6 +115,7 @@
     $('subtotalsPos').value = cfg.totals.subtotals === 'below' ? 'below' : 'above';
     $('totalsLabel').value = cfg.totals.label || '';
     $('skipSingle').checked = !!cfg.totals.skipSingle;
+    renderLevels();
     dimDependents();
     // "Freeze up to here" can freeze more columns than the list offers; add that choice so Save keeps it.
     const fz = String(cfg.layout.freeze);
@@ -165,9 +175,8 @@
     const t = R.resolveTotal(c, cols, rulesDoc(), cfg.totalOverrides[c.key], cfg.totalsDefaults);
     if (!c.isNum && t.type === 'none') return '<span class="src">No total</span>';
     if (t.unset) return '<span class="unset">Not set</span><div class="prob">Totals Table can\'t tell how this column totals, so its total is blank until you choose. For a ratio, choose Ratio and its two fields.</div>';
-    const src = t.source === 'override' ? 'set here' : t.source === 'rule' ? t.label : 'default';
     const named = cols.map(x => ({ key: x.key, name: pickName(x) }));
-    return esc(R.describeTotal(t, named)) + ' <span class="src">(' + esc(src) + ')</span>' + (t.problem || t.note ? '<div class="prob">' + esc(t.problem || t.note) + '</div>' : '');
+    return esc(R.describeTotal(t, named)) + '<span class="src">, ' + esc(R.whyTotal(t, rulesDoc())) + '</span>' + (t.problem || t.note ? '<div class="prob">' + esc(t.problem || t.note) + '</div>' : '');
   }
 
   // Number columns that share a name (SUM(Sales) and AVG(Sales) both show as Sales) are told apart by their field.
@@ -280,8 +289,7 @@
     const gone = tr.columns.filter(k => k && !nums.some(c => c.key === k));
     const box = (k, name, checked) => `<input type="checkbox" class="tcol" value="${esc(k)}"${checked ? ' checked' : ''} aria-label="Trend column for ${esc(name)}">`;
     $('trendCols').innerHTML = nums.map(c => {
-      const have = linesOf(c.key), has = have.includes('__tline:' + c.key), host = hostOf(c.key), name = pickName(c);
-      const why = has ? '' : host ? 'shown under ' + pickName(cols.find(x => x.key === host)) : have.length >= 2 ? 'both lines are in use' : '';
+      const has = linesOf(c.key).includes('__tline:' + c.key), name = pickName(c), why = noTrendLine(c);
       return `<tr><td>${esc(name)}</td><td><input type="checkbox" data-tl="${esc(c.key)}"${has ? ' checked' : ''}${why ? ' disabled' : ''} aria-label="Trend line under ${esc(name)}"> <span class="muted small">${esc(why)}</span></td><td>${box(c.key, name, picked.includes(c.key))}</td><td>${toneHtml(c, true)}</td></tr>`;
     }).join('') + gone.map(k => `<tr><td>${esc(nameOf(k))} <span class="muted small">(${cols.some(c => c.key === k) ? 'needs a Sum or Ratio total' : 'not on the sheet'})</span></td><td></td><td>${box(k, nameOf(k), true)}</td><td></td></tr>`).join('') ||
       '<tr><td colspan="4" class="muted small">No number on the sheet totals as a Sum or a ratio.</td></tr>';
@@ -305,6 +313,19 @@
     const nums = trendFits();
     const first = (nums.find(c => rollType(c) === 'sum') || nums[0] || {}).key;
     return cfg.trend.columns.map(k => k || first).filter(Boolean);
+  }
+
+  // Why a trend can't go under a number right now; '' when it can, or is there already.
+  function noTrendLine(c) {
+    const have = linesOf(c.key), host = hostOf(c.key);
+    return have.includes('__tline:' + c.key) ? '' : host ? 'shown under ' + pickName(cols.find(x => x.key === host)) : have.length >= 2 ? 'both lines are in use' : '';
+  }
+
+  // Puts a number's trend under it, or takes it away. Returns a note when the row height had to grow.
+  function setTrendLine(c, on) {
+    const key = '__tline:' + c.key, have = linesOf(c.key).filter(f => f !== key);
+    const n = setLines(c, on ? have.concat(key) : have, (cfg.columnTypes[c.key] || {}).header);
+    return on ? ensureHeight(n + 1) : '';
   }
 
   function hasTrend(c) {
@@ -599,7 +620,9 @@
     const fit = c.isNum && trendFits().includes(c);
     const trend = !c.isNum ? '' : sec('trend', 'Trend', !cfg.trend.field ? '<p class="muted small">Pick a date field first, under <button type="button" class="linkish" data-goto="charts">Charts and details → Trends</button>.</p>'
       : !fit ? '<p class="muted small">Only a number that totals as a Sum or a ratio can have a trend.</p>'
-        : `<label class="check"><input type="checkbox" data-h="tcol" data-i="${i}"${trendPicked().includes(c.key) ? ' checked' : ''}> Show its trend in a column of its own</label><p class="muted small">For a trend under the number, pick Trend as its Second line above.</p><div class="field">Good direction ${toneHtml(c)}</div>`);
+        : `<label class="check"><input type="checkbox" data-h="tline" data-i="${i}"${linesOf(c.key).includes('__tline:' + c.key) ? ' checked' : ''}${noTrendLine(c) ? ' disabled' : ''}> Under the number${noTrendLine(c) ? ' <span class="muted small">(' + esc(noTrendLine(c)) + ')</span>' : ''}</label>
+          <label class="check"><input type="checkbox" data-h="tcol" data-i="${i}"${trendPicked().includes(c.key) ? ' checked' : ''}> In a column of its own</label>
+          <p class="muted small">To show the change, such as ▲ 12%, pick Change over the trend under Lines.</p><div class="field">Good direction ${toneHtml(c)}</div>`);
     $('colRows').innerHTML = `<div class="colhead"><h2 id="colTitle"></h2><span class="muted small">Tableau field: ${esc(c.isNum ? c.key : c.name)}${c.shown && c.shown !== c.name ? ', now showing ' + esc(c.shown) : ''}</span>
         <div class="jump" role="group" aria-label="Jump to">${jump.map(([k, t]) => `<button type="button" data-j="${k}">${t}</button>`).join('')}</div></div>
       <div class="splitgrid"><label class="field">Header <input type="text" data-i="${i}" data-k="label" value="${esc((cfg.layout.labels || {})[c.key] || '')}" placeholder="${esc(autoParam ? 'Parameter value' : c.name)}" aria-label="Header for ${esc(c.name)}"></label>
@@ -1203,6 +1226,7 @@
       else if (h === 'fmtRows') onFmtChange(e);
       else if (h === 'lvl') { cfg.dateLevels = Object.assign({}, cfg.dateLevels); if (el.value) cfg.dateLevels[c.key] = el.value; else delete cfg.dateLevels[c.key]; renderColumns(); }
       else if (h === 'tone') { if (el.value) cfg.trend.tone[c.key] = el.value; else delete cfg.trend.tone[c.key]; }
+      else if (h === 'tline') { const said = setTrendLine(c, el.checked); renderColumns(); $('colNote').textContent = said; }
       else if (h === 'tcol') {
         const on = trendPicked().filter(k => k !== c.key).concat(el.checked ? c.key : []);
         cfg.trend.columns = cols.map(x => x.key).filter(k => on.includes(k)).concat(on.filter(k => !cols.some(x => x.key === k)));
@@ -1247,6 +1271,10 @@
     document.querySelectorAll('nav [data-tab]').forEach(t => t.addEventListener('click', () => { readSimple(); showTab(t.dataset.tab); }));
     wireColumns();
     $('filename').addEventListener('input', preview);
+    $('collapseBox').addEventListener('change', e => {
+      const k = e.target.value;
+      cfg.layout.collapseLevels = (cfg.layout.collapseLevels || []).filter(x => x !== k).concat(e.target.checked ? k : []);
+    });
     $('rulesImport').addEventListener('click', () => $('rulesFile').click());
     $('rulesFile').addEventListener('change', e => {
       const f = e.target.files && e.target.files[0];
@@ -1276,7 +1304,7 @@
       if (id === 'scopeField' && cfg.trend.window === cfg.scope) cfg.trend.window = '';
       const tl = e.target.dataset.tl && cols.find(c => c.key === e.target.dataset.tl);
       let said = '';
-      if (tl) { const key = '__tline:' + tl.key, have = linesOf(tl.key).filter(f => f !== key), n = setLines(tl, e.target.checked ? have.concat(key) : have, (cfg.columnTypes[tl.key] || {}).header); if (e.target.checked) said = ensureHeight(n + 1); }
+      if (tl) said = setTrendLine(tl, e.target.checked);
       keepFocus(renderSplit);
       if (said) $('trendNote').textContent = said;
     }));
